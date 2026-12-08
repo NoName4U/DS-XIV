@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="dsxiv_title_monitor">PC monitor to stream</string>
+    <string name="dsxiv_summary_monitor">Which of the PC\'s monitors the stream shows (pick the one FFXIV is on). Also in the stream: the Monitor button.</string>
     <string name="dsxiv_title_update">Check for updates</string>
     <string name="dsxiv_summary_update">Download and install the newest DS-XIV. Your settings and paired PC are kept.</string>
     <string name="dsxiv_category_companion">DS-XIV companion</string>

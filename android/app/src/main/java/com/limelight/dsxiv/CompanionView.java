@@ -61,6 +61,9 @@ public class CompanionView extends FrameLayout {
 
         /** Asks whether to end the stream (null = no End button) */
         Runnable endStream();
+
+        /** Picks the PC monitor to stream (null = no Monitor button) */
+        Runnable pickMonitor();
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -149,11 +152,19 @@ public class CompanionView extends FrameLayout {
         // ---- the End and Swap buttons, bottom right ----
         final Runnable swap = actions == null ? null : actions.swap();
         final Runnable end = actions == null ? null : actions.endStream();
-        if (swap != null || end != null) {
+        final Runnable monitor = actions == null ? null : actions.pickMonitor();
+        if (swap != null || end != null || monitor != null) {
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             if (end != null) {
                 row.addView(smallButton(context, d, "\u2715 End", end));
+            }
+            if (monitor != null) {
+                TextView mb = smallButton(context, d, "\u25A3 Monitor", monitor);
+                LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                mlp.leftMargin = (int) (6 * d);
+                row.addView(mb, mlp);
             }
             if (swap != null) {
                 TextView sb = smallButton(context, d, "\u21C5 Swap", swap);

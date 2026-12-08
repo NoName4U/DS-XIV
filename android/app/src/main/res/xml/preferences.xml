@@ -9,6 +9,10 @@
             android:title="@string/dsxiv_title_pair"
             android:summary="@string/dsxiv_summary_pair" />
         <Preference
+            android:key="dsxiv_pc_monitor"
+            android:title="@string/dsxiv_title_monitor"
+            android:summary="@string/dsxiv_summary_monitor" />
+        <Preference
             android:key="dsxiv_check_update"
             android:title="@string/dsxiv_title_update"
             android:summary="@string/dsxiv_summary_update" />

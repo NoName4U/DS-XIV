@@ -202,14 +202,26 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             b.setNeutralButton("End and close FFXIV", new android.content.DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(android.content.DialogInterface d, int w) {
+                    final android.content.Context app = getApplicationContext();
+                    android.widget.Toast.makeText(app, "Closing FFXIV on the PC...", android.widget.Toast.LENGTH_SHORT).show();
                     new Thread(new Runnable() {
                         @Override
                         public void run() {
+                            String err = null;
                             try {
                                 link.closeGame(host);
                             } catch (DesktopLink.LinkException e) {
-                                LimeLog.info("DS-XIV Desktop close: " + e.getMessage());
+                                err = e.getMessage();
+                                LimeLog.info("DS-XIV Desktop close: " + err);
                             }
+                            final String error = err;
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    android.widget.Toast.makeText(app, error == null ? "FFXIV closed." : "FFXIV didn't close: " + error,
+                                            android.widget.Toast.LENGTH_LONG).show();
+                                }
+                            });
                         }
                     }, "DSXIV-close").start();
                     finish();
@@ -248,16 +260,35 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         });
                         // the game's window is on a monitor the stream doesn't show: say so, once
                         final String monitorHint = st.isNull("monitorHint") ? null : st.optString("monitorHint", null);
+                        final String gameDisplay = st.isNull("gameDisplay") ? null : st.optString("gameDisplay", null);
                         if (!monitorHinted && monitorHint != null && !monitorHint.isEmpty()) {
                             monitorHinted = true;
                             runOnUiThread(new Runnable() {
                                 @Override
                                 public void run() {
-                                    new android.app.AlertDialog.Builder(Game.this)
+                                    if (isFinishing()) {
+                                        return;
+                                    }
+                                    android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(Game.this)
                                             .setTitle("FFXIV is on another monitor")
-                                            .setMessage(monitorHint)
-                                            .setPositiveButton(android.R.string.ok, null)
-                                            .show();
+                                            .setMessage(monitorHint + (gameDisplay != null ? " Switch the stream to it? The stream reconnects in a few seconds." : ""))
+                                            .setNegativeButton("Not now", null);
+                                    if (gameDisplay != null) {
+                                        b.setPositiveButton("Switch", new android.content.DialogInterface.OnClickListener() {
+                                            @Override
+                                            public void onClick(android.content.DialogInterface d, int w) {
+                                                com.limelight.dsxiv.MonitorPicker.switchInStream(Game.this, host, gameDisplay, "FFXIV's monitor");
+                                            }
+                                        });
+                                    } else {
+                                        b.setNeutralButton("Pick a monitor", new android.content.DialogInterface.OnClickListener() {
+                                            @Override
+                                            public void onClick(android.content.DialogInterface d, int w) {
+                                                com.limelight.dsxiv.MonitorPicker.showInStream(Game.this, host);
+                                            }
+                                        });
+                                    }
+                                    b.show();
                                 }
                             });
                         }
@@ -618,7 +649,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             public void run() {
                 askEndStream();
             }
-        });
+        }, new DesktopLink(this).isPaired() ? new Runnable() {
+            @Override
+            public void run() {
+                com.limelight.dsxiv.MonitorPicker.showInStream(Game.this, dsxivHost);
+            }
+        } : null);
         companionScreens.start();
 
         app = new NvApp(appName != null ? appName : "app", appId, appSupportsHdr);

@@ -2,6 +2,18 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.5.0] - 2026-12-08
+
+### Pick the PC monitor from the handheld
+- **Monitor button in the stream.** On two screens it sits between End and Swap on the companion; on one screen it's the ▣ next to the ✕ at the top right. It lists the PC's monitors (marking the main one and the one FFXIV is on). Pick one and the stream ends, the PC switches, and the stream reconnects by itself a few seconds later.
+- **"FFXIV is on another monitor"** now has a **Switch** button that does the same in one tap.
+- **Settings > DS-XIV companion > PC monitor to stream** picks it outside a stream too.
+- The choice is the same one as DS-XIV Desktop's "Stream this monitor", so the PC window shows it as well.
+
+### Closing FFXIV
+- **Handles FFXIV's "exit the game?" question.** Closing the window makes FFXIV ask that, and nobody at the PC answers it. DS-XIV Desktop now waits 4 seconds for FFXIV to exit, then ends the game itself (it used to wait 15 seconds). That's the same as answering yes, though FFXIV doesn't get to save anything it hasn't saved yet. This applies to every way of closing it: **End and close FFXIV**, the PC window's button, the tray, and the timer after a stream.
+- **Says what happened.** **End and close FFXIV** now shows "FFXIV closed." or why it didn't. If FFXIV runs as administrator (XIVLauncher or Steam started as administrator), Windows won't let DS-XIV Desktop close it, and it now says so instead of failing silently.
+
 ## [0.4.0] - 2026-12-08
 
 From the first real test: the stream showed the wrong monitor, the one-time password couldn't be typed, and there was no way to leave the stream.

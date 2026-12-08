@@ -106,28 +106,46 @@ namespace DsxivDesktop
         }
 
         /// <summary>Asks FFXIV to close (like the window's X), then ends it if it hasn't closed after 15 seconds.</summary>
-        public void Close()
+        /// <summary>Closes FFXIV in the background (the PC window's button, the tray, and the timer after a stream).</summary>
+        public void Close() => Task.Run(() => CloseNow());
+
+        /// <summary>
+        /// Closes FFXIV and says how it went (null = closed or wasn't running).
+        /// Asking the window to close makes FFXIV show its own "exit the game?" question, which nobody at the PC answers
+        /// (reported 2026-12-08), so after a few seconds the game is ended outright, the same as an exit from that question.
+        /// </summary>
+        public string CloseNow()
         {
-            Task.Run(() =>
+            string error = null;
+            try
             {
-                try
+                var procs = Process.GetProcessesByName(ProcessName);
+                if (procs.Length == 0) { Say("not running"); return null; }
+                foreach (var p in procs)
                 {
-                    foreach (var p in Process.GetProcessesByName(ProcessName))
+                    using (p)
                     {
-                        using (p)
+                        try { p.CloseMainWindow(); } catch (Exception) { }
+                        if (p.WaitForExit(4000)) continue;
+                        try
                         {
-                            try
-                            {
-                                p.CloseMainWindow();
-                                if (!p.WaitForExit(15000)) p.Kill();
-                            }
-                            catch (Exception) { }
+                            p.Kill();
+                            p.WaitForExit(5000);
                         }
+                        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 5)
+                        {
+                            // access denied: FFXIV runs as administrator and DS-XIV Desktop doesn't
+                            error = "FFXIV runs as administrator, so DS-XIV Desktop can't close it. Stop running XIVLauncher "
+                                  + "(or Steam) as administrator, or run DS-XIV Desktop as administrator too.";
+                        }
+                        catch (Exception e) { error = "couldn't close FFXIV: " + e.Message; }
                     }
-                    Say("closed");
                 }
-                catch (Exception e) { Say("couldn't close: " + e.Message); }
-            });
+            }
+            catch (Exception e) { error = "couldn't close FFXIV: " + e.Message; }
+            Say(error ?? "closed");
+            if (error != null) Log.W("close: " + error);
+            return error;
         }
 
         // ---- streams: close the game a while after the last one ends ----

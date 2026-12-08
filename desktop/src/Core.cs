@@ -251,7 +251,21 @@ namespace DsxivDesktop
                         ["otpServer"] = otp.HasValue ? (object)otp.Value : null,
                         ["status"] = Game.Status,
                         ["monitorHint"] = MonitorHint(),
+                        ["gameDisplay"] = GameDisplayId(),
                     });
+                }
+
+                case "/api/displays":
+                    return BridgeResponse.Ok(DisplaysInfo());
+
+                case "/api/display":
+                {
+                    // the app picked a monitor: restart the stream server with it, and answer once it takes connections again
+                    var id = body.Str("id") ?? "";
+                    bool changed = await SwitchDisplay(id).ConfigureAwait(false);
+                    var info = DisplaysInfo();
+                    info["changed"] = changed;
+                    return BridgeResponse.Ok(info);
                 }
 
                 case "/api/otp":
@@ -279,8 +293,10 @@ namespace DsxivDesktop
                     return BridgeResponse.Ok(new Dictionary<string, object> { ["ok"] = true, ["result"] = Game.Launch() });
 
                 case "/api/close-game":
-                    Game.Close();
-                    return BridgeResponse.Ok(new Dictionary<string, object> { ["ok"] = true });
+                {
+                    var err = await Task.Run(() => Game.CloseNow()).ConfigureAwait(false);
+                    return err == null ? BridgeResponse.Ok(new Dictionary<string, object> { ["ok"] = true }) : BridgeResponse.Error(409, err);
+                }
             }
             return BridgeResponse.Error(404, "not found");
         }
@@ -322,6 +338,81 @@ namespace DsxivDesktop
         /// <summary>the monitors Sunshine found when it last started (empty until it has)</summary>
         public List<StreamDisplay> StreamDisplays() => Displays.FromSunshineLog(Files.LogFile);
 
+        /// <summary>The monitors for the app's picker: id, name, friendly, primary, game (FFXIV is on it), and which one is streamed.</summary>
+        Dictionary<string, object> DisplaysInfo()
+        {
+            var gameOn = Displays.GameMonitor();
+            var saved = Settings.StreamDisplay ?? "";
+            var list = StreamDisplays().Where(d => d.Active).ToList();
+            var shown = list.FirstOrDefault(d => saved != "" ? string.Equals(d.DeviceId, saved, StringComparison.OrdinalIgnoreCase) : d.Primary);
+            return new Dictionary<string, object>
+            {
+                ["ok"] = true,
+                ["selected"] = saved,
+                ["streamed"] = shown?.DeviceId ?? "",
+                ["displays"] = list.Select(d => (object)new Dictionary<string, object>
+                {
+                    ["id"] = d.DeviceId,
+                    ["name"] = d.ShortName,
+                    ["friendly"] = d.Friendly ?? "",
+                    ["primary"] = d.Primary,
+                    ["game"] = string.Equals(d.DisplayName, gameOn, StringComparison.OrdinalIgnoreCase),
+                }).ToArray(),
+            };
+        }
+
+        readonly SemaphoreSlim displaySwitch = new SemaphoreSlim(1, 1);
+
+        /// <summary>
+        /// Streams another monitor ("" = Windows' main one). Sunshine only reads it at start, so it restarts (which ends a
+        /// stream in progress). Returns once Sunshine takes connections again (at most ~25 s); false if nothing changed.
+        /// </summary>
+        public async Task<bool> SwitchDisplay(string id)
+        {
+            id = id ?? "";
+            await displaySwitch.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (string.Equals(id, Settings.StreamDisplay ?? "", StringComparison.OrdinalIgnoreCase)) return false;
+                Settings.StreamDisplay = id;
+                Log.I("stream monitor (from the app): " + (id == "" ? "main" : id));
+                Settings.Save();
+                Sunshine.Stop();
+                Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
+                Sunshine.Start();
+                Raise();
+                var until = DateTime.UtcNow.AddSeconds(25);
+                while (DateTime.UtcNow < until)
+                {
+                    await Task.Delay(500).ConfigureAwait(false);
+                    if (PortOpen(SunshinePort)) { await Task.Delay(1500).ConfigureAwait(false); break; }
+                }
+                return true;
+            }
+            finally { displaySwitch.Release(); }
+        }
+
+        static bool PortOpen(int port)
+        {
+            try
+            {
+                using (var c = new System.Net.Sockets.TcpClient())
+                {
+                    var t = c.ConnectAsync("127.0.0.1", port);
+                    return t.Wait(400) && c.Connected;
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>the id of the monitor FFXIV's window is on, or null</summary>
+        string GameDisplayId()
+        {
+            var gameOn = Displays.GameMonitor();
+            if (gameOn == null) return null;
+            return StreamDisplays().FirstOrDefault(d => d.Active && string.Equals(d.DisplayName, gameOn, StringComparison.OrdinalIgnoreCase))?.DeviceId;
+        }
+
         /// <summary>If FFXIV's window is on a different monitor than the stream shows, what to do about it; otherwise null.</summary>
         public string MonitorHint()
         {
@@ -332,8 +423,7 @@ namespace DsxivDesktop
             var shown = list.FirstOrDefault(d => saved != "" ? string.Equals(d.DeviceId, saved, StringComparison.OrdinalIgnoreCase) : d.Primary);
             var game = list.FirstOrDefault(d => string.Equals(d.DisplayName, gameOn, StringComparison.OrdinalIgnoreCase));
             if (shown == null || game == null || game.DeviceId == shown.DeviceId) return null;
-            return "FFXIV is on " + game.ShortName + ", but the stream shows " + shown.ShortName
-                 + ". In DS-XIV Desktop on the PC, pick " + game.ShortName + " under \"Stream this monitor\".";
+            return "FFXIV is on " + game.ShortName + ", but the stream shows " + shown.ShortName + ".";
         }
 
         /// <summary>Asks GitHub for a newer release (in the background). Raises Changed when done, and UpdateFound for a new one.</summary>

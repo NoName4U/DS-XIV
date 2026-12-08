@@ -290,6 +290,18 @@ public class StreamSettings extends Activity {
                 });
             }
 
+            // DS-XIV: which PC monitor to stream
+            Preference pcMonitor = findPreference("dsxiv_pc_monitor");
+            if (pcMonitor != null) {
+                pcMonitor.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+                    @Override
+                    public boolean onPreferenceClick(Preference preference) {
+                        com.limelight.dsxiv.MonitorPicker.showFromSettings(getActivity());
+                        return true;
+                    }
+                });
+            }
+
             // DS-XIV: update from the newest GitHub release
             Preference checkUpdate = findPreference("dsxiv_check_update");
             if (checkUpdate != null) {

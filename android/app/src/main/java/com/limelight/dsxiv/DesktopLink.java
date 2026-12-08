@@ -56,6 +56,23 @@ public final class DesktopLink {
         return prefs.getString("lan", "");
     }
 
+    /** The PC's internet address, as DS-XIV Desktop last reported it (for reaching it away from home). */
+    public String publicAddress() {
+        return prefs.getString("public", "");
+    }
+
+    /** The PC's addresses to try outside a stream: home network first, then the internet. */
+    public List<String> knownHosts() {
+        List<String> out = new java.util.ArrayList<String>();
+        if (!lanAddress().isEmpty()) {
+            out.add(lanAddress());
+        }
+        if (!publicAddress().isEmpty() && !out.contains(publicAddress())) {
+            out.add(publicAddress());
+        }
+        return out;
+    }
+
     public int sunshinePort() {
         return prefs.getInt("sunshinePort", 0);
     }
@@ -76,6 +93,10 @@ public final class DesktopLink {
         }
         if (reachedAt != null) {
             e.putString("lan", reachedAt);
+        }
+        String pub = publicAddress(info);
+        if (!pub.isEmpty()) {
+            e.putString("public", pub);
         }
         e.apply();
     }
@@ -202,9 +223,24 @@ public final class DesktopLink {
         return call(host, "/api/status", null, true, 4000);
     }
 
-    /** Closes FFXIV on the PC now. */
+    /** Closes FFXIV on the PC now (answering its "exit the game?" question). Throws with the reason if it couldn't. */
     public void closeGame(String host) throws LinkException {
-        call(host, "/api/close-game", new JSONObject(), true, 6000);
+        call(host, "/api/close-game", new JSONObject(), true, 20000);
+    }
+
+    /** The PC's monitors: displays [{id, name, friendly, primary, game}], selected, streamed. */
+    public JSONObject displays(String host) throws LinkException {
+        return call(host, "/api/displays", null, true, 6000);
+    }
+
+    /** Streams another monitor ("" = the main one). The PC restarts its stream server and answers once it's back (up to ~30 s). */
+    public JSONObject setDisplay(String host, String id) throws LinkException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("id", id == null ? "" : id);
+        } catch (JSONException ignored) {
+        }
+        return call(host, "/api/display", body, true, 40000);
     }
 
     /** The FFXIV app's name in DS-XIV Desktop's Sunshine: starting it also starts the game. */

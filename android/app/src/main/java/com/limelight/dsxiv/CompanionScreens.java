@@ -39,16 +39,18 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
 
     private CompanionPresentation presentation;
     private TextView panelButton;
-    private TextView endButton;
+    private android.widget.LinearLayout endButton;
     private final Runnable endStream;
+    private final Runnable pickMonitor;
     private FrameLayout panel;
     private CompanionView panelView;
     private boolean started;
 
-    /** endStream: asks whether to end the stream (the End buttons) */
-    public CompanionScreens(Activity game, View streamView, String streamHost, Runnable endStream) {
+    /** endStream: asks whether to end the stream (the End buttons); pickMonitor: the PC monitor picker (null = none) */
+    public CompanionScreens(Activity game, View streamView, String streamHost, Runnable endStream, Runnable pickMonitor) {
         this.game = game;
         this.endStream = endStream;
+        this.pickMonitor = pickMonitor;
         this.streamView = streamView;
         this.content = game.findViewById(android.R.id.content);
         this.displayManager = (DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
@@ -75,6 +77,11 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             @Override
             public Runnable endStream() {
                 return endStream;
+            }
+
+            @Override
+            public Runnable pickMonitor() {
+                return pickMonitor;
             }
 
             @Override
@@ -137,33 +144,47 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
         }
     }
 
-    /** One screen (or no companion): a small End button in the stream's top right corner. */
+    /** One screen (or no companion): small Monitor and End buttons in the stream's top right corner. */
     private void addEndButton() {
         if (endButton != null || content == null || endStream == null) {
             return;
         }
         float density = game.getResources().getDisplayMetrics().density;
-        endButton = new TextView(game);
-        endButton.setText("\u2715");
-        endButton.setTextColor(Color.WHITE);
-        endButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        endButton.setGravity(Gravity.CENTER);
-        int pad = (int) (8 * density);
-        endButton.setPadding((int) (12 * density), pad / 2 + 2, (int) (12 * density), pad / 2 + 2);
-        endButton.setBackground(CompanionView.pill(density));
-        endButton.setAlpha(0.6f);
-        endButton.setContentDescription("End the stream");
-        endButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                endStream.run();
-            }
-        });
+        endButton = new android.widget.LinearLayout(game);
+        endButton.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        if (pickMonitor != null) {
+            endButton.addView(cornerButton("\u25A3", "Pick the PC monitor to stream", pickMonitor, density));
+        }
+        TextView x = cornerButton("\u2715", "End the stream", endStream, density);
+        android.widget.LinearLayout.LayoutParams xlp = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        xlp.leftMargin = (int) (6 * density);
+        endButton.addView(x, xlp);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
         lp.topMargin = (int) (8 * density);
         lp.rightMargin = (int) (8 * density);
         content.addView(endButton, lp);
+    }
+
+    private TextView cornerButton(String text, String description, final Runnable action, float density) {
+        TextView b = new TextView(game);
+        b.setText(text);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        b.setGravity(Gravity.CENTER);
+        int pad = (int) (8 * density);
+        b.setPadding((int) (12 * density), pad / 2 + 2, (int) (12 * density), pad / 2 + 2);
+        b.setBackground(CompanionView.pill(density));
+        b.setAlpha(0.6f);
+        b.setContentDescription(description);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                action.run();
+            }
+        });
+        return b;
     }
 
     private void removeEndButton() {

@@ -13,7 +13,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.4.0. 0.4.0 adds a monitor choice, the one-time password box on the device, and an End button. Starting the game from the handheld works (tested); the rest is new. It hasn't been tested on real hardware yet.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.5.0. Tested: starting the game from the handheld, the monitor choice, the one-time password box and the End button. New in 0.5.0: picking the monitor from the handheld, and closing FFXIV past its "exit?" question.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## What it does
 
@@ -22,7 +22,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 - **The companion on the second screen**: the [XIV Duo](https://github.com/NoName4U/XIV-Duo) plugin's hotbars, map, chat, party and more. The controller keeps controlling the game while you tap the companion.
 - **Swap screens** with the Swap button on the companion, and **end the stream** with the End button beside it (or the ✕ on the stream on one screen).
 - **One-time password** on the device: when XIVLauncher asks for it, a box pops up on the device; type the 6 digits and XIVLauncher logs you in.
-- **Any monitor:** pick which of the PC's monitors to stream in DS-XIV Desktop ("Stream this monitor").
+- **Any monitor:** pick which of the PC's monitors to stream with the Monitor button in the stream (or Settings in the app, or DS-XIV Desktop's "Stream this monitor").
 - **Away from home without a VPN:** DS-XIV Desktop asks your router to open its ports (UPnP), so the stream and the companion work from other networks. If your internet provider makes that impossible (CGNAT), it tells you; [Tailscale](https://tailscale.com/) is the fallback then.
 - **Closes FFXIV after you stop streaming**, after a delay you pick (5 minutes by default), unless someone is using the PC.
 - **Pairing with a 6-digit code**, no PINs to type.
