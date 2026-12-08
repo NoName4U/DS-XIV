@@ -28,6 +28,9 @@ namespace DsxivDesktop
         readonly Button updateNow, checkNow;
         readonly LinkLabel whatsNew;
         bool updating;
+        readonly Label anyLine;
+        readonly Button anyOn, anySignIn, anySignOut;
+        bool openSignIn;
 
         /// <summary>the update is downloaded and unpacked in this folder: stop everything, swap the files and restart</summary>
         public event Action<string> InstallUpdate;
@@ -51,7 +54,7 @@ namespace DsxivDesktop
             AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
-            ClientSize = new Size(560, 860);
+            ClientSize = new Size(560, 900);
             BackColor = Color.White;
 
             var root = new FlowLayoutPanel
@@ -89,7 +92,14 @@ namespace DsxivDesktop
             pair.Controls.Add(devices);
             root.Controls.Add(pairBox);
 
-            // ---- status ----
+            void ToggleAnywhere()
+        {
+            bool on = !core.Settings.PlayAnywhere;
+            openSignIn = on; // the sign-in page opens by itself once Tailscale hands one out
+            System.Threading.Tasks.Task.Run(() => core.SetPlayAnywhere(on));
+        }
+
+        // ---- status ----
             var statusBox = Group("Status", w);
             var status = Stack(statusBox);
             sunshine = Text2("", w - 30);
@@ -104,6 +114,30 @@ namespace DsxivDesktop
             otpLine = Text2("", w - 30);
             foreach (var c in new Control[] { sunshine, pad, padLink, game, screenLine, otpLine, away, addresses, bridge }) status.Controls.Add(c);
             root.Controls.Add(statusBox);
+
+            // ---- play anywhere (the embedded Tailscale device) ----
+            var anyBox = Group("Play anywhere (mobile data, other Wi-Fi)", w);
+            var any = Stack(anyBox);
+            any.Controls.Add(Text2("Lets the handheld reach this PC from any network, with no router settings and no VPN app. "
+                + "It uses Tailscale, built in: sign in here and in the DS-XIV app with the same free Tailscale account "
+                + "(you can use a Google, Microsoft, Apple or GitHub login).", w - 30));
+            anyLine = Text2("", w - 30);
+            any.Controls.Add(anyLine);
+            var anyRow = Row();
+            anyOn = Btn("Set up", (s, e) => ToggleAnywhere());
+            anySignIn = Btn("Sign in", (s, e) => { if (core.Tunnel.AuthUrl != null) Open(core.Tunnel.AuthUrl); });
+            anySignOut = Btn("Sign out", (s, e) =>
+            {
+                if (MessageBox.Show(this, "Sign this PC out of Tailscale? The handheld can't connect away from home until you sign in again.",
+                        "DS-XIV Desktop", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                openSignIn = false;
+                System.Threading.Tasks.Task.Run(() => core.Tunnel.SignOut());
+            });
+            anyRow.Controls.Add(anyOn);
+            anyRow.Controls.Add(anySignIn);
+            anyRow.Controls.Add(anySignOut);
+            any.Controls.Add(anyRow);
+            root.Controls.Add(anyBox);
 
             // ---- settings ----
             var setBox = Group("Settings", w);
@@ -135,7 +169,7 @@ namespace DsxivDesktop
             closeRow.Controls.Add(new Label { AutoSize = true, Text = "minutes after the stream ends (0 = never)", Margin = new Padding(4, 6, 0, 0) });
             set.Controls.Add(closeRow);
 
-            awayBox = new CheckBox { AutoSize = true, Text = "Play away from home (asks the router to open DS-XIV's ports)" };
+            awayBox = new CheckBox { AutoSize = true, Text = "Also ask the router to open DS-XIV's ports (UPnP; not needed with Play anywhere)" };
             awayBox.CheckedChanged += (s, e) => Save(true);
             set.Controls.Add(awayBox);
             startBox = new CheckBox { AutoSize = true, Text = "Start DS-XIV Desktop with Windows" };
@@ -385,9 +419,16 @@ namespace DsxivDesktop
             padLink.Visible = p == "missing";
             game.Text = "FFXIV: " + (Game.Running ? "running" : "not running")
                       + (string.IsNullOrEmpty(core.Game.Status) ? "" : " (" + core.Game.Status + ")");
-            away.Text = "Away from home: " + (core.Settings.AwayFromHome ? core.Upnp.Status : "off");
+            away.Text = "Router ports (UPnP): " + (core.Settings.AwayFromHome ? core.Upnp.Status : "off");
+            var t = core.Tunnel;
+            anyLine.Text = "Play anywhere: " + (core.Settings.PlayAnywhere ? t.Describe() : "off");
+            anyOn.Text = core.Settings.PlayAnywhere ? "Turn off" : "Set up";
+            anySignIn.Visible = core.Settings.PlayAnywhere && t.State == "NeedsLogin" && t.AuthUrl != null;
+            anySignOut.Visible = core.Settings.PlayAnywhere && t.State == "Running";
+            if (openSignIn && t.State == "NeedsLogin" && t.AuthUrl != null) { openSignIn = false; Open(t.AuthUrl); }
+            if (t.State == "Running") openSignIn = false;
             var lan = NetInfo.LanAddresses();
-            var ts = NetInfo.TailscaleAddress();
+            var ts = t.Running ? t.Ip : NetInfo.TailscaleAddress();
             addresses.Text = "This PC: " + (lan.Count > 0 ? string.Join(", ", lan) : "no network")
                            + (ts != null ? "   Tailscale: " + ts : "");
             bridge.Text = "DS-XIV link: " + core.BridgeStatus;

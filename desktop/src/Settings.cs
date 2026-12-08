@@ -32,6 +32,8 @@ namespace DsxivDesktop
         public int CloseAfterMinutes { get; set; } = 5;
         /// <summary>ask the router to open the ports for streaming from outside the home network (UPnP)</summary>
         public bool AwayFromHome { get; set; } = true;
+        /// <summary>"Play anywhere": the embedded Tailscale device (dsxiv-net.exe), so the handheld connects from any network</summary>
+        public bool PlayAnywhere { get; set; }
         public bool StartWithWindows { get; set; }
         /// <summary>look for a newer DS-XIV Desktop on GitHub at start and every few hours</summary>
         public bool CheckForUpdates { get; set; } = true;

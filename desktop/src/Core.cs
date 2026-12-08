@@ -20,6 +20,7 @@ namespace DsxivDesktop
         public SunshineHost Sunshine { get; private set; }
         public Game Game { get; private set; }
         public Upnp Upnp { get; } = new Upnp();
+        public Tunnel Tunnel { get; } = new Tunnel();
         public int SunshinePort { get; private set; }
         public string BridgeStatus { get; private set; } = "starting";
 
@@ -52,6 +53,8 @@ namespace DsxivDesktop
             Game.Changed += Raise;
 
             StartSunshine();
+            Tunnel.Changed += Raise;
+            if (Settings.PlayAnywhere) StartTunnel();
 
             bridge = new BridgeServer(Handle);
             try { bridge.Start(); BridgeStatus = "listening on port " + BridgeServer.Port; }
@@ -93,6 +96,32 @@ namespace DsxivDesktop
             {
                 Sunshine.Start(); // reports "not found"
             }
+        }
+
+        /// <summary>the ports the handheld needs: the stream server's (Moonlight's), the DS-XIV link and the XIV Duo plugin</summary>
+        void StartTunnel()
+        {
+            int b = SunshinePort;
+            var tcp = new[] { b - 5, b, b + 21, BridgeServer.Port, Settings.CompanionPort };
+            var udp = new[] { b + 9, b + 10, b + 11 };
+            Tunnel.Start(TunnelHostname(), tcp, udp);
+        }
+
+        /// <summary>this PC's name on the tailnet: "dsxiv-" and the PC's name, in the letters a device name allows</summary>
+        static string TunnelHostname()
+        {
+            var name = new string(Environment.MachineName.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) && c < 128 ? c : '-').ToArray()).Trim('-');
+            if (name.Length > 40) name = name.Substring(0, 40);
+            return "dsxiv-" + (name == "" ? "pc" : name);
+        }
+
+        /// <summary>turns "Play anywhere" on or off (the sign-in is kept either way)</summary>
+        public void SetPlayAnywhere(bool on)
+        {
+            Settings.PlayAnywhere = on;
+            Settings.Save();
+            if (on) StartTunnel(); else Tunnel.Stop();
+            Raise();
         }
 
         /// <summary>Applies changed settings: rewrites Sunshine's config and restarts it if "away from home" changed.</summary>
@@ -175,7 +204,8 @@ namespace DsxivDesktop
                 ["addresses"] = new Dictionary<string, object>
                 {
                     ["lan"] = NetInfo.LanAddresses().ToArray(),
-                    ["tailscale"] = NetInfo.TailscaleAddress(),
+                    // the embedded tunnel's address first; a Tailscale app on the PC otherwise
+                    ["tailscale"] = Tunnel.Running ? Tunnel.Ip : NetInfo.TailscaleAddress(),
                     ["public"] = Settings.AwayFromHome ? Upnp.PublicAddress : null,
                 },
                 ["ports"] = new Dictionary<string, object>
@@ -184,6 +214,14 @@ namespace DsxivDesktop
                     ["companion"] = Settings.CompanionPort,
                 },
                 ["game"] = new Dictionary<string, object> { ["running"] = Game.Running },
+                ["tunnel"] = new Dictionary<string, object>
+                {
+                    ["enabled"] = Settings.PlayAnywhere,
+                    ["state"] = Tunnel.State,
+                    ["ip"] = Tunnel.Ip,
+                    ["name"] = Tunnel.Name,
+                    ["account"] = Tunnel.Account,
+                },
                 ["padDriver"] = PadDriver,
                 ["away"] = new Dictionary<string, object>
                 {
@@ -209,7 +247,8 @@ namespace DsxivDesktop
 
                 case "/api/event":
                     // from this PC only: Sunshine's app commands and a second copy of the app
-                    if (!IPAddress.IsLoopback(req.Remote)) return BridgeResponse.Error(403, "this PC only");
+                    // (not through the tunnel: those come from 127.0.0.2)
+                    if (!IPAddress.IsLoopback(req.Remote) || req.Remote.ToString() == Tunnel.Source) return BridgeResponse.Error(403, "this PC only");
                     return BridgeResponse.Ok(OnEvent(req.JsonBody.Str("event")));
 
                 case "/api/pair":
@@ -288,6 +327,37 @@ namespace DsxivDesktop
                     }
                     else Game.StreamEnded();
                     return BridgeResponse.Ok(reply);
+                }
+
+                case "/api/tunnel":
+                {
+                    // the app's "Play anywhere" setup: turn it on here, and report where it is
+                    if (body.Bool("enable") && !Settings.PlayAnywhere) SetPlayAnywhere(true);
+                    return BridgeResponse.Ok(new Dictionary<string, object>
+                    {
+                        ["ok"] = true,
+                        ["enabled"] = Settings.PlayAnywhere,
+                        ["available"] = Tunnel.Available,
+                        ["state"] = Tunnel.State,
+                        ["ip"] = Tunnel.Ip,
+                        ["account"] = Tunnel.Account,
+                        ["authURL"] = Tunnel.AuthUrl,
+                    });
+                }
+
+                case "/api/open-signin":
+                {
+                    // the handheld's Tailscale sign-in, opened on the PC (easier than signing in on a handheld): only
+                    // Tailscale's own sign-in pages, only from the home network
+                    var url = body.Str("url") ?? "";
+                    if (!NetInfo.IsPrivate(req.Remote)) return BridgeResponse.Error(403, "Only from the home network.");
+                    if (!url.StartsWith("https://login.tailscale.com/", StringComparison.Ordinal) || url.Any(char.IsWhiteSpace))
+                        return BridgeResponse.Error(400, "Not a Tailscale sign-in page.");
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+                    catch (Exception e) { return BridgeResponse.Error(500, "Couldn't open the browser: " + e.Message); }
+                    Log.I("opened the handheld's Tailscale sign-in");
+                    try { ShowRequested?.Invoke(); } catch (Exception) { }
+                    return BridgeResponse.Ok(new Dictionary<string, object> { ["ok"] = true });
                 }
 
                 case "/api/launch":
@@ -509,6 +579,7 @@ namespace DsxivDesktop
             bridge?.Dispose();
             discovery?.Dispose();
             Sunshine?.Dispose();
+            Tunnel.Dispose();
         }
     }
 }

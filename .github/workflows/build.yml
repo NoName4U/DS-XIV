@@ -60,6 +60,20 @@ jobs:
       - name: Build DS-XIV Desktop
         run: dotnet build desktop/DsxivDesktop.csproj -c Release -o build/desktop
 
+      # "Play anywhere": the embedded Tailscale device (net/), tested here and cross-compiled for Windows
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: net/go.mod
+          cache-dependency-path: net/go.sum
+
+      - name: Test and build dsxiv-net.exe
+        working-directory: net
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags ts_omit_logtail -trimpath \
+            -ldflags "-H windowsgui -s -w" -o ../build/desktop/dsxiv-net.exe ./cmd/dsxiv-net
+
       # The pinned Sunshine release (desktop/sunshine.lock), checked against its SHA-256.
       - name: Fetch Sunshine
         run: |
@@ -75,7 +89,7 @@ jobs:
           VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' desktop/DsxivDesktop.csproj)
           STAGE="out/DS-XIV-Desktop"
           mkdir -p "$STAGE"
-          cp build/desktop/DSXIVDesktop.exe build/desktop/DSXIVDesktop.exe.config "$STAGE/"
+          cp build/desktop/DSXIVDesktop.exe build/desktop/DSXIVDesktop.exe.config build/desktop/dsxiv-net.exe "$STAGE/"
           cp -r build/sunshine "$STAGE/sunshine"
           cp LICENSE "$STAGE/LICENSE.txt"
           sed "s/@SUNSHINE_VERSION@/${SUNSHINE_VERSION}/g" desktop/package/THIRD_PARTY_NOTICES.txt > "$STAGE/THIRD_PARTY_NOTICES.txt"
