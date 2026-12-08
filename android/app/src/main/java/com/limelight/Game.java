@@ -731,6 +731,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 willStreamHdr,
                 glPrefs.glRenderer,
                 this);
+        if (com.limelight.dsxiv.Anywhere.LOCAL.equals(host)) {
+            decoderRenderer.disableRefFrameInvalidation();
+        }
 
         // Don't stream HDR if the decoder can't support it
         if (willStreamHdr && !decoderRenderer.isHevcMain10Hdr10Supported() && !decoderRenderer.isAv1Main10Supported()) {

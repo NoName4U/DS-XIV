@@ -271,6 +271,7 @@ func (n *Node) Forward(peerIP string, tcp, udp []int) error {
 			errs = append(errs, fmt.Sprintf("udp %d: %v", p, err))
 			continue
 		}
+		bigBuffers(pc)
 		n.keep(pc)
 		dst := fmt.Sprintf("%s:%d", peerIP, p)
 		go relayUDPToTailnet(pc, func() (net.Conn, error) {
@@ -324,6 +325,48 @@ func closeWrite(c net.Conn) {
 	}
 }
 
+// pump reads packets as fast as they come into a queue, and a second goroutine forwards them. A keyframe arrives as a
+// burst of hundreds of packets; reading only as fast as the tunnel forwards overflowed the socket and dropped most of
+// the burst (smeared, broken video until the next full frame: seen on mobile data in 0.6.0). Returns when read fails.
+func pump(read func([]byte) (int, error), write func([]byte)) {
+	q := make(chan []byte, udpQueue)
+	done := make(chan struct{})
+	go func() {
+		for b := range q {
+			write(b)
+			packetPool.Put(b[:cap(b)])
+		}
+		close(done)
+	}()
+	for {
+		b := packetPool.Get().([]byte)
+		m, err := read(b)
+		if err != nil {
+			packetPool.Put(b)
+			break
+		}
+		select {
+		case q <- b[:m]:
+		default:
+			packetPool.Put(b) // a full queue (seconds of video): drop rather than stall
+		}
+	}
+	close(q)
+	<-done
+}
+
+// udpQueue packets wait to be forwarded (a few large keyframes; at most 16 MB)
+const udpQueue = 4096
+
+// stream packets are under 1.5 KB (the app's packet size plus headers); 4 KB leaves room
+var packetPool = sync.Pool{New: func() any { return make([]byte, 4096) }}
+
+// bigBuffers asks the system for socket buffers that hold a keyframe burst (Windows' default is 64 KB).
+func bigBuffers(c *net.UDPConn) {
+	c.SetReadBuffer(8 << 20)
+	c.SetWriteBuffer(8 << 20)
+}
+
 // udpIdle closes a UDP flow nobody used for this long.
 const udpIdle = 2 * time.Minute
 
@@ -353,17 +396,13 @@ func relayUDPToLocal(pc net.PacketConn, local, target *net.UDPAddr, logf func(st
 				logf("tunnel: udp to " + target.String() + ": " + err.Error())
 				continue
 			}
+			bigBuffers(f)
 			flows[key] = f
 			go func(f *net.UDPConn, from net.Addr, key string) {
-				rb := make([]byte, 65535)
-				for {
+				pump(func(b []byte) (int, error) {
 					f.SetReadDeadline(time.Now().Add(udpIdle))
-					m, err := f.Read(rb)
-					if err != nil {
-						break
-					}
-					pc.WriteTo(rb[:m], from)
-				}
+					return f.Read(b)
+				}, func(b []byte) { pc.WriteTo(b, from) })
 				mu.Lock()
 				if flows[key] == f {
 					delete(flows, key)
@@ -405,15 +444,10 @@ func relayUDPToTailnet(pc *net.UDPConn, dial func() (net.Conn, error), logf func
 			}
 			flows[key] = f
 			go func(f net.Conn, from *net.UDPAddr, key string) {
-				rb := make([]byte, 65535)
-				for {
+				pump(func(b []byte) (int, error) {
 					f.SetReadDeadline(time.Now().Add(udpIdle))
-					m, err := f.Read(rb)
-					if err != nil {
-						break
-					}
-					pc.WriteToUDP(rb[:m], from)
-				}
+					return f.Read(b)
+				}, func(b []byte) { pc.WriteToUDP(b, from) })
 				mu.Lock()
 				if flows[key] == f {
 					delete(flows, key)

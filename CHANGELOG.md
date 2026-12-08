@@ -2,6 +2,12 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.6.1] - 2026-12-08
+
+### Fixed: smeared, broken video now and then with Play anywhere
+- **The tunnel dropped most of each burst of video.** The PC sends a keyframe as hundreds of packets at once. The tunnel read them only as fast as it could pass them on, so Windows' small socket buffer overflowed and most of the burst was lost. Each loss showed as a smeared, colorful picture until the next full frame. The tunnel now takes packets in as fast as they arrive and queues them, with bigger socket buffers. In a test, a 600-packet burst lost 496 packets before and none now.
+- **Recovering from a lost packet no longer smears.** Mobile networks still drop a packet now and then. Through the tunnel, the app now asks the PC for a fresh full frame. Before, it asked the PC to patch around the missing frame, and some handheld chips show that patch as broken video. A lost packet is now a short hitch.
+
 ## [0.6.0] - 2026-12-08
 
 ### Play anywhere: away from home with no router settings

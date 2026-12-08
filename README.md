@@ -13,7 +13,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.6.0. Tested: starting the game from the handheld, the monitor choice and switching, the one-time password box, the End button and updating. New in 0.6.0, not tested yet: Play anywhere (built-in Tailscale).** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.6.1. Tested: starting the game from the handheld, the monitor choice and switching, the one-time password box, the End button and updating. Play anywhere (built-in Tailscale, 0.6.0) works on mobile data; 0.6.1 fixes the broken video it showed now and then.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## What it does
 

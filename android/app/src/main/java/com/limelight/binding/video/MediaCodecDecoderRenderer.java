@@ -65,6 +65,15 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private boolean refFrameInvalidationAvc, refFrameInvalidationHevc, refFrameInvalidationAv1;
     private byte optimalSlicesPerFrame;
     private boolean refFrameInvalidationActive;
+
+    /**
+     * DS-XIV: over the "Play anywhere" tunnel (mobile networks lose packets now and then), recover from a lost frame with a
+     * fresh full frame instead of reference frame invalidation, which some handheld decoders show as smeared, broken video
+     * until the next full frame. Call before the stream starts.
+     */
+    public void disableRefFrameInvalidation() {
+        refFrameInvalidationAvc = refFrameInvalidationHevc = refFrameInvalidationAv1 = false;
+    }
     private int initialWidth, initialHeight;
     private int videoFormat;
     private SurfaceHolder renderTarget;
