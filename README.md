@@ -10,10 +10,16 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
     FFXIV + XIV Duo plugin ─────────── companion ──▶ DS-XIV: companion screen
 ```
 
+**[Download the latest release](https://github.com/NoName4U/DS-XIV/releases/latest)**: **DS-XIV-(version).apk** for the handheld or phone, and **DS-XIV-Desktop-(version).zip** for the PC.
+
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.6.1. Tested: starting the game from the handheld, the monitor choice and switching, the one-time password box, the End button and updating. Play anywhere (built-in Tailscale, 0.6.0) works on mobile data; 0.6.1 fixes the broken video it showed now and then.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.6.1, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+
+## Contents
+
+[What it does](#what-it-does) · [What you need](#what-you-need) · [Set up the PC](#set-up-the-pc-once) · [Set up the handheld](#set-up-the-handheld-or-phone-once) · [Updating](#updating) · [Playing away from home](#playing-away-from-home) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Building](#building) · [Credits](#credits-and-license)
 
 ## What it does
 
@@ -28,6 +34,13 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 - **Pairing with a 6-digit code**, no PINs to type.
 - **Single-screen phones** work too: an **XIV** button opens the companion beside the stream.
 
+## What you need
+
+- **A Windows 10 or 11 PC** with FFXIV installed. Nothing else to install: DS-XIV Desktop brings its own streaming server. A graphics card from the last several years (NVIDIA, AMD or Intel) handles the video.
+- **An Android device**: a dual-screen handheld like the Retroid Pocket Duo, or any phone (Android 5.0 or newer).
+- **For the companion screen:** [XIVLauncher](https://goatcorp.github.io/) with Dalamud and the [XIV Duo](https://github.com/NoName4U/XIV-Duo) plugin. The stream itself works without them.
+- **For Play anywhere:** a free [Tailscale](https://tailscale.com/) account (a Google, Microsoft, Apple or GitHub login works).
+
 ## Set up the PC (once)
 
 1. Download **DS-XIV-Desktop-(version).zip** from the [latest release](../../releases) (or the [test build](../../releases/tag/test-build)), unzip it somewhere permanent, and run **DSXIVDesktop.exe**. Windows may warn because it isn't signed: **More info → Run anyway**.
@@ -41,15 +54,6 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 
 DS-XIV Desktop lives in the tray. Tick **Start DS-XIV Desktop with Windows** so it's always ready.
 
-## Updating
-
-No uninstalling or unzipping again:
-
-- **DS-XIV Desktop:** when a new version is out, it shows a tray notification and an **Update to x.y.z** button in its **Updates** section. Click it: it downloads, swaps its files and restarts by itself. Settings and paired devices are kept. Keep the DS-XIV-Desktop folder somewhere you own (not Program Files) so it can update itself.
-- **DS-XIV on the handheld:** it offers the update when you open it, or use **Settings > DS-XIV companion > Check for updates**. It installs over the old version and keeps your settings. The first time, Android asks you to allow DS-XIV to install apps.
-
-Update both together: each release has both programs with the same version number.
-
 ## Set up the handheld or phone (once)
 
 1. Download **DS-XIV-(version).apk** from the same release and install it (allow "Install unknown apps").
@@ -57,6 +61,36 @@ Update both together: each release has both programs with the same version numbe
 3. Tap your PC in the list. FFXIV starts and the stream opens.
 4. The first time the companion opens, type the XIV Duo pairing key that `/xivduo` shows in game.
 5. **Play anywhere** (optional): at home, open **Settings → DS-XIV companion → Play anywhere** and tap **Set up**, then **Sign in on the PC** and sign in with the same Tailscale account as the PC. When it says **Ready**, the app reaches the PC from any network by itself.
+
+## Updating
+
+No uninstalling or unzipping again:
+
+- **DS-XIV Desktop:** when a new version is out, it shows a tray notification and an **Update to x.y.z** button in its **Updates** section. Click it: it downloads, swaps its files and restarts by itself. Settings and paired devices are kept. Keep the DS-XIV-Desktop folder somewhere you own (not Program Files) so it can update itself.
+- **DS-XIV on the handheld:** it offers the update when you open it, or use **Settings > DS-XIV companion > Check for updates**. It installs over the old version and keeps your settings. The first time, Android asks you to allow DS-XIV to install apps.
+
+Update both together: each release has both programs with the same version number. Every version stays on the [releases page](https://github.com/NoName4U/DS-XIV/releases), with what it changed.
+
+## Playing away from home
+
+**Play anywhere** is [Tailscale](https://tailscale.com/), built into both programs. Your handheld and PC join a private network that only your own devices are on, and the stream goes straight between them, encrypted end to end. There's no router to configure, no ports opened to the internet, and no VPN app or VPN icon on the handheld: only DS-XIV's own traffic uses it.
+
+- **Set it up once, at home** (steps above). After that there's nothing to do: at home the app streams over Wi-Fi as usual, and away from home it finds the PC through Tailscale by itself.
+- **Direct or relayed:** **Settings → DS-XIV companion → Play anywhere** shows whether the connection is direct (best) or goes through a Tailscale relay (works, but slower). If Windows Firewall asks about **dsxiv-net**, allow it: that helps it connect directly.
+- **Mobile data use** depends on the stream's bitrate (in the app's settings): about **9 GB an hour at 20 Mbps**, 4.5 GB at 10 Mbps, 2.2 GB at 5 Mbps. On a handheld screen, 8 to 10 Mbps still looks good.
+- **Without Tailscale:** DS-XIV Desktop can instead ask your router to open its ports (UPnP). That depends on the router and the internet provider, and many don't allow it.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| "Couldn't reach DS-XIV Desktop" | Make sure DS-XIV Desktop is running (tray icon) and the device is on the same Wi-Fi, or Play anywhere says **Ready**. If Windows Firewall asked about DSXIVDesktop or sunshine, allow it. |
+| The controller doesn't work in game | Install the **ViGEmBus** driver from the link in DS-XIV Desktop. |
+| The stream shows the wrong monitor | Tap the **▣ Monitor** button in the stream and pick the one FFXIV is on. |
+| XIVLauncher waits for a one-time password | Type it in the box that pops up on the device. If no box appears, turn on **Enable XL Authenticator app/OTP macro support** in XIVLauncher. |
+| FFXIV doesn't close | If XIVLauncher or Steam runs as administrator, Windows won't let DS-XIV Desktop close the game. Run them normally. |
+| Stutters or blocky video away from home | Lower the **video bitrate** in the app's settings, and check whether Play anywhere says direct or relay. |
+| Anything else | DS-XIV Desktop's **Open log folder** button opens its log. [Open an issue](https://github.com/NoName4U/DS-XIV/issues) with what happened and the log. |
 
 ## Testing without the Duo
 
@@ -76,6 +110,25 @@ Update both together: each release has both programs with the same version numbe
 | Side panel button | The **XIV** button on single-screen devices. |
 | Plugin port | XIV Duo's port, default `11436`. |
 | Companion address | Empty = the PC you stream from. |
+
+## How it works
+
+```text
+          PC                                               Handheld
+ ┌──────────────────────────────┐                ┌────────────────────────────┐
+ │ DS-XIV Desktop               │   pairing,     │ DS-XIV (Moonlight-based)   │
+ │  ├ its own Sunshine ─────────┼── stream ─────▶│  ├ game screen             │
+ │  ├ starts/closes FFXIV       │◀─ controller ──┤  │                         │
+ │  ├ one-time password relay   │◀── link ──────▶│  │                         │
+ │  └ dsxiv-net (Tailscale) ····┼··· anywhere ···│  └ companion screen        │
+ │ FFXIV + XIV Duo plugin ──────┼── companion ──▶│     (hotbars, map, chat)   │
+ └──────────────────────────────┘                └────────────────────────────┘
+```
+
+- **The stream** is [Sunshine](https://github.com/LizardByte/Sunshine) on the PC and a [Moonlight](https://github.com/moonlight-stream/moonlight-android)-based player on the handheld. DS-XIV Desktop runs its own private copy of Sunshine (it doesn't touch one you may already have installed) and configures it for you.
+- **The link** (port 11438) is how the app talks to DS-XIV Desktop: pairing, starting and closing FFXIV, the one-time password, switching monitors.
+- **The companion** is the XIV Duo plugin's web app, shown on the second screen.
+- **Play anywhere** opens the same ports through Tailscale (see Ports below).
 
 ## Ports
 
