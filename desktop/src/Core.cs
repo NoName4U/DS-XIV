@@ -80,7 +80,7 @@ namespace DsxivDesktop
             }
             if (save) Settings.Save();
 
-            Files.Write(SunshinePort, Settings.AwayFromHome);
+            Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
             Sunshine = new SunshineHost(Files);
             Sunshine.Changed += Raise;
             if (Sunshine.Available)
@@ -103,7 +103,7 @@ namespace DsxivDesktop
             if (restartSunshine)
             {
                 Sunshine.Stop();
-                Files.Write(SunshinePort, Settings.AwayFromHome);
+                Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
                 Sunshine.Start();
                 if (Settings.AwayFromHome) RefreshUpnp();
                 else _ = Upnp.Remove(UpnpPorts());
@@ -239,6 +239,21 @@ namespace DsxivDesktop
                     }
                 }
 
+                case "/api/status":
+                {
+                    // polled by the app while a stream starts: is XIVLauncher asking for the one-time password?
+                    var otp = Game.OtpServerEnabled();
+                    return BridgeResponse.Ok(new Dictionary<string, object>
+                    {
+                        ["ok"] = true,
+                        ["gameRunning"] = Game.Running,
+                        ["otpWaiting"] = Game.OtpWaiting(),
+                        ["otpServer"] = otp.HasValue ? (object)otp.Value : null,
+                        ["status"] = Game.Status,
+                        ["monitorHint"] = MonitorHint(),
+                    });
+                }
+
                 case "/api/otp":
                 {
                     var err = await Game.SendOtp(body.Str("otp")).ConfigureAwait(false);
@@ -302,6 +317,23 @@ namespace DsxivDesktop
             var info = Info();
             info["token"] = token;
             return BridgeResponse.Ok(info);
+        }
+
+        /// <summary>the monitors Sunshine found when it last started (empty until it has)</summary>
+        public List<StreamDisplay> StreamDisplays() => Displays.FromSunshineLog(Files.LogFile);
+
+        /// <summary>If FFXIV's window is on a different monitor than the stream shows, what to do about it; otherwise null.</summary>
+        public string MonitorHint()
+        {
+            var gameOn = Displays.GameMonitor();
+            if (gameOn == null) return null;
+            var list = StreamDisplays().Where(d => d.Active).ToList();
+            var saved = Settings.StreamDisplay ?? "";
+            var shown = list.FirstOrDefault(d => saved != "" ? string.Equals(d.DeviceId, saved, StringComparison.OrdinalIgnoreCase) : d.Primary);
+            var game = list.FirstOrDefault(d => string.Equals(d.DisplayName, gameOn, StringComparison.OrdinalIgnoreCase));
+            if (shown == null || game == null || game.DeviceId == shown.DeviceId) return null;
+            return "FFXIV is on " + game.ShortName + ", but the stream shows " + shown.ShortName
+                 + ". In DS-XIV Desktop on the PC, pick " + game.ShortName + " under \"Stream this monitor\".";
         }
 
         /// <summary>Asks GitHub for a newer release (in the background). Raises Changed when done, and UpdateFound for a new one.</summary>

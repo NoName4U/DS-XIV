@@ -58,6 +58,9 @@ public class CompanionView extends FrameLayout {
 
         /** Sends the one-time password; blocks. Returns null when it went through, otherwise the message to show. */
         String sendOtp(String otp);
+
+        /** Asks whether to end the stream (null = no End button) */
+        Runnable endStream();
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -143,27 +146,26 @@ public class CompanionView extends FrameLayout {
         }
         addView(waiting, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
-        // ---- the swap button ----
+        // ---- the End and Swap buttons, bottom right ----
         final Runnable swap = actions == null ? null : actions.swap();
-        if (swap != null) {
-            TextView b = new TextView(context);
-            b.setText("⇅ Swap");
-            b.setTextColor(Color.WHITE);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            int ph = (int) (10 * d), pv = (int) (5 * d);
-            b.setPadding(ph, pv, ph, pv);
-            b.setBackground(pill(d));
-            b.setAlpha(0.6f);
-            b.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    swap.run();
-                }
-            });
+        final Runnable end = actions == null ? null : actions.endStream();
+        if (swap != null || end != null) {
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            if (end != null) {
+                row.addView(smallButton(context, d, "\u2715 End", end));
+            }
+            if (swap != null) {
+                TextView sb = smallButton(context, d, "\u21C5 Swap", swap);
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                slp.leftMargin = (int) (6 * d);
+                row.addView(sb, slp);
+            }
             LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.BOTTOM | Gravity.END);
             lp.setMargins(0, 0, (int) (6 * d), (int) (6 * d));
-            addView(b, lp);
+            addView(row, lp);
         }
 
         if (url == null) {
@@ -173,7 +175,25 @@ public class CompanionView extends FrameLayout {
         }
     }
 
-    private static GradientDrawable pill(float d) {
+    private static TextView smallButton(Context context, float d, String text, final Runnable action) {
+        TextView b = new TextView(context);
+        b.setText(text);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        int ph = (int) (10 * d), pv = (int) (5 * d);
+        b.setPadding(ph, pv, ph, pv);
+        b.setBackground(pill(d));
+        b.setAlpha(0.6f);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                action.run();
+            }
+        });
+        return b;
+    }
+
+    static GradientDrawable pill(float d) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0x99000000);
         bg.setStroke((int) Math.max(1, d), 0x66FFFFFF);

@@ -35,6 +35,8 @@ namespace DsxivDesktop
         public bool StartWithWindows { get; set; }
         /// <summary>look for a newer DS-XIV Desktop on GitHub at start and every few hours</summary>
         public bool CheckForUpdates { get; set; } = true;
+        /// <summary>the monitor to stream: a Sunshine display device id, empty = Windows' main monitor</summary>
+        public string StreamDisplay { get; set; } = "";
         /// <summary>the private Sunshine's base port (0 = pick one)</summary>
         public int SunshinePort { get; set; }
         public string SunshineUser { get; set; } = "";

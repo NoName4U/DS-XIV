@@ -176,10 +176,245 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private CompanionScreens companionScreens;
     private String dsxivHost;
-    private boolean dsxivSessionStarted;
+    private volatile boolean dsxivSessionStarted;
+    private long dsxivOtpSentAt;
 
     /** DS-XIV: tells DS-XIV Desktop a stream started or ended (it closes FFXIV a while after the last one ends). */
     private java.util.Timer dsxivBeat;
+    private android.app.AlertDialog dsxivOtpDialog;
+
+    /** DS-XIV: the End button. Ends the stream; FFXIV keeps running, or closes now if picked. */
+    private void askEndStream() {
+        final DesktopLink link = new DesktopLink(this);
+        final String host = dsxivHost;
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this)
+                .setTitle("End the stream?")
+                .setPositiveButton("End stream", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        finish();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null);
+        if (link.isPaired() && host != null) {
+            b.setMessage("FFXIV keeps running on the PC. DS-XIV Desktop closes it a few minutes after the stream ends "
+                    + "(its \"Close FFXIV\" setting), unless someone is using the PC.");
+            b.setNeutralButton("End and close FFXIV", new android.content.DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(android.content.DialogInterface d, int w) {
+                    new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                link.closeGame(host);
+                            } catch (DesktopLink.LinkException e) {
+                                LimeLog.info("DS-XIV Desktop close: " + e.getMessage());
+                            }
+                        }
+                    }, "DSXIV-close").start();
+                    finish();
+                }
+            });
+        }
+        b.show();
+    }
+
+    /**
+     * DS-XIV: while the game starts, asks DS-XIV Desktop every 2 seconds whether XIVLauncher wants the one-time password,
+     * and if so shows a box for it on this device. Stops once FFXIV runs (or after 10 minutes).
+     */
+    private void watchForOtp(final DesktopLink link, final String host) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                long until = System.currentTimeMillis() + 10 * 60 * 1000;
+                long hintAt = System.currentTimeMillis() + 25000;
+                boolean hinted = false, monitorHinted = false;
+                long runningSince = 0;
+                while (dsxivSessionStarted && System.currentTimeMillis() < until) {
+                    try {
+                        org.json.JSONObject st = link.status(host);
+                        final boolean waiting = st.optBoolean("otpWaiting");
+                        boolean running = st.optBoolean("gameRunning");
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (waiting) {
+                                    showOtpDialog(link, host);
+                                } else {
+                                    dismissOtpDialog();
+                                }
+                            }
+                        });
+                        // the game's window is on a monitor the stream doesn't show: say so, once
+                        final String monitorHint = st.isNull("monitorHint") ? null : st.optString("monitorHint", null);
+                        if (!monitorHinted && monitorHint != null && !monitorHint.isEmpty()) {
+                            monitorHinted = true;
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    new android.app.AlertDialog.Builder(Game.this)
+                                            .setTitle("FFXIV is on another monitor")
+                                            .setMessage(monitorHint)
+                                            .setPositiveButton(android.R.string.ok, null)
+                                            .show();
+                                }
+                            });
+                        }
+                        // done once the game has run for a while (its window appears a little after it starts)
+                        if (running && !waiting) {
+                            if (runningSince == 0) {
+                                runningSince = System.currentTimeMillis();
+                            } else if (System.currentTimeMillis() - runningSince > 30000) {
+                                return;
+                            }
+                        }
+                        // XIVLauncher's OTP support is off: say how to get the box, once
+                        if (!hinted && System.currentTimeMillis() > hintAt && !st.isNull("otpServer") && !st.optBoolean("otpServer", true)) {
+                            hinted = true;
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    android.widget.Toast.makeText(Game.this, "To type your one-time password here, turn on "
+                                            + "\"Enable XL Authenticator app/OTP macro support\" in XIVLauncher's settings on the PC.",
+                                            android.widget.Toast.LENGTH_LONG).show();
+                                }
+                            });
+                        }
+                    } catch (DesktopLink.LinkException e) {
+                        LimeLog.info("DS-XIV Desktop status: " + e.getMessage());
+                    }
+                    try {
+                        Thread.sleep(2000);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+            }
+        }, "DSXIV-otp-watch").start();
+    }
+
+    private void showOtpDialog(final DesktopLink link, final String host) {
+        // XIVLauncher may still be closing its prompt just after the password went through
+        if (dsxivOtpDialog != null || isFinishing() || System.currentTimeMillis() - dsxivOtpSentAt < 8000) {
+            return;
+        }
+        float d = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (20 * d);
+        box.setPadding(pad, (int) (8 * d), pad, 0);
+        final android.widget.EditText field = new android.widget.EditText(this);
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
+        field.setHint("6 digits");
+        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26);
+        field.setLetterSpacing(0.3f);
+        field.setGravity(android.view.Gravity.CENTER);
+        final android.widget.TextView note = new android.widget.TextView(this);
+        note.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+        box.addView(field);
+        box.addView(note);
+
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                .setTitle("One-time password")
+                .setMessage("XIVLauncher is asking for your one-time password.")
+                .setView(box)
+                .setPositiveButton("Send", null)
+                .setNegativeButton("Not now", null)
+                .create();
+        final Runnable send = new Runnable() {
+            @Override
+            public void run() {
+                final String otp = field.getText().toString().trim();
+                if (otp.length() != 6) {
+                    note.setText("The one-time password is 6 digits.");
+                    return;
+                }
+                note.setText("Sending...");
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        String err = null;
+                        try {
+                            link.sendOtp(host, otp);
+                        } catch (DesktopLink.LinkException e) {
+                            err = e.getMessage();
+                        }
+                        final String error = err;
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (error == null) {
+                                    dsxivOtpSentAt = System.currentTimeMillis();
+                                    android.widget.Toast.makeText(Game.this, "Sent. XIVLauncher is logging you in.",
+                                            android.widget.Toast.LENGTH_SHORT).show();
+                                    dismissOtpDialog();
+                                } else {
+                                    note.setText(error);
+                                    field.setText("");
+                                }
+                            }
+                        });
+                    }
+                }, "DSXIV-otp").start();
+            }
+        };
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                if (s.length() == 6) {
+                    send.run(); // sends by itself once all 6 digits are in
+                }
+            }
+        });
+        dlg.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(android.content.DialogInterface di) {
+                dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        send.run();
+                    }
+                });
+                field.requestFocus();
+            }
+        });
+        dlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(android.content.DialogInterface di) {
+                if (dsxivOtpDialog == dlg) {
+                    // "Not now" keeps it closed while XIVLauncher keeps asking: mark it as shown
+                    dsxivOtpDialog = dlg;
+                }
+            }
+        });
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        }
+        dsxivOtpDialog = dlg;
+        dlg.show();
+    }
+
+    /** XIVLauncher stopped asking (sent, or typed at the PC): close the box, and allow it again next time. */
+    private void dismissOtpDialog() {
+        android.app.AlertDialog dlg = dsxivOtpDialog;
+        dsxivOtpDialog = null;
+        if (dlg != null && dlg.isShowing()) {
+            try {
+                dlg.dismiss();
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
 
     /**
      * DS-XIV: tells DS-XIV Desktop the stream started (it starts FFXIV for the FFXIV app) or ended,
@@ -214,6 +449,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         }, "DSXIV-session").start();
         if (started) {
+            watchForOtp(link, host);
             dsxivBeat = new java.util.Timer("DSXIV-beat", true);
             dsxivBeat.schedule(new java.util.TimerTask() {
                 @Override
@@ -377,7 +613,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // DS-XIV: the companion on the second screen (or a side panel on one screen)
         dsxivHost = host;
-        companionScreens = new CompanionScreens(this, streamView, host);
+        companionScreens = new CompanionScreens(this, streamView, host, new Runnable() {
+            @Override
+            public void run() {
+                askEndStream();
+            }
+        });
         companionScreens.start();
 
         app = new NvApp(appName != null ? appName : "app", appId, appSupportsHdr);

@@ -13,15 +13,16 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.3.1. 0.2.0 was the first full build, 0.3.0 added one-button updates, and 0.3.1 fixes starting the game from the handheld. It hasn't been tested on real hardware yet.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.4.0. 0.4.0 adds a monitor choice, the one-time password box on the device, and an End button. Starting the game from the handheld works (tested); the rest is new. It hasn't been tested on real hardware yet.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## What it does
 
 - **One-tap play.** Tap your PC in the app: DS-XIV Desktop starts FFXIV your way and the stream opens.
 - **Starts FFXIV your way:** through **Steam** (your Launch Options apply, so XIVLauncher-through-Steam works, and Steam counts your hours), **XIVLauncher**, or the **official launcher**.
 - **The companion on the second screen**: the [XIV Duo](https://github.com/NoName4U/XIV-Duo) plugin's hotbars, map, chat, party and more. The controller keeps controlling the game while you tap the companion.
-- **Swap screens** with the Swap button on the companion.
-- **One-time password** from the handheld: type it on the companion screen while the game starts, and XIVLauncher gets it.
+- **Swap screens** with the Swap button on the companion, and **end the stream** with the End button beside it (or the ✕ on the stream on one screen).
+- **One-time password** on the device: when XIVLauncher asks for it, a box pops up on the device; type the 6 digits and XIVLauncher logs you in.
+- **Any monitor:** pick which of the PC's monitors to stream in DS-XIV Desktop ("Stream this monitor").
 - **Away from home without a VPN:** DS-XIV Desktop asks your router to open its ports (UPnP), so the stream and the companion work from other networks. If your internet provider makes that impossible (CGNAT), it tells you; [Tailscale](https://tailscale.com/) is the fallback then.
 - **Closes FFXIV after you stop streaming**, after a delay you pick (5 minutes by default), unless someone is using the PC.
 - **Pairing with a 6-digit code**, no PINs to type.
@@ -31,7 +32,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 
 1. Download **DS-XIV-Desktop-(version).zip** from the [latest release](../../releases) (or the [test build](../../releases/tag/test-build)), unzip it somewhere permanent, and run **DSXIVDesktop.exe**. Windows may warn because it isn't signed: **More info → Run anyway**.
 2. When Windows Firewall asks about **DSXIVDesktop** or **sunshine**, allow **Private networks**.
-3. In DS-XIV Desktop's **Settings**, pick how FFXIV starts. **Steam** is the default.
+3. In DS-XIV Desktop's **Settings**, pick how FFXIV starts (**Steam** is the default) and, if FFXIV opens on a monitor other than your main one, pick that monitor under **Stream this monitor**.
 4. If DS-XIV Desktop says the **ViGEmBus** controller driver is missing, install it from its link. Without it the controller doesn't work in game.
 5. **XIVLauncher:** turn on **Log in automatically**. If your account uses a one-time password, also turn on **Enable XL Authenticator app/OTP macro support**.
 6. **XIV Duo plugin** (for the companion): install it in game from its plugin repository; see the [XIV Duo README](https://github.com/NoName4U/XIV-Duo#install).

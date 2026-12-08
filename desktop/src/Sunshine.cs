@@ -35,7 +35,7 @@ namespace DsxivDesktop
 
         static string P(string path) => path.Replace('\\', '/');
 
-        public void Write(int basePort, bool upnp)
+        public void Write(int basePort, bool upnp, string display = null)
         {
             Directory.CreateDirectory(DataDir);
             var kv = new List<KeyValuePair<string, string>>
@@ -61,6 +61,8 @@ namespace DsxivDesktop
                 new("pkey", P(Pkey)),
                 new("log_path", P(LogFile)),
             };
+            // the monitor to stream (empty = Windows' main monitor)
+            if (!string.IsNullOrWhiteSpace(display)) kv.Add(new("output_name", display.Trim()));
             var sb = new StringBuilder("# Written by DS-XIV Desktop. Edits are replaced at the next start.\n");
             foreach (var p in kv) sb.Append(p.Key).Append(" = ").Append(p.Value).Append('\n');
             File.WriteAllText(Conf, sb.ToString(), new UTF8Encoding(false));

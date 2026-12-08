@@ -2,6 +2,23 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.4.0] - 2026-12-08
+
+From the first real test: the stream showed the wrong monitor, the one-time password couldn't be typed, and there was no way to leave the stream.
+
+### Pick the monitor to stream
+- **DS-XIV Desktop > Settings > "Stream this monitor"** lists your monitors by number and name. It marks Windows' main one with "(main)" and the one FFXIV is on with "<- FFXIV is here". Picking one restarts the stream server with that monitor. The default is still the main monitor.
+- **Status** shows which monitor the stream shows, and says so if FFXIV is on a different one.
+- **The handheld says so too:** if FFXIV opens on a monitor the stream doesn't show, a message tells you which one to pick on the PC.
+
+### One-time password on the device
+- **It pops up by itself.** While the game starts, DS-XIV asks DS-XIV Desktop every 2 seconds whether XIVLauncher is waiting for a one-time password. When it is, a box appears on the device with the number keyboard open. Type the 6 digits and it sends them by itself; XIVLauncher logs you in. If a code is rejected and XIVLauncher asks again, the box comes back.
+- This needs **"Enable XL Authenticator app/OTP macro support"** in XIVLauncher's settings. DS-XIV Desktop's Status now shows whether it's on, and the device tells you if it's off.
+
+### Leaving the stream
+- **An End button.** On two screens it sits next to Swap at the bottom right of the companion. On one screen (or with the companion off), a small ✕ sits at the top right of the stream.
+- **End stream** leaves FFXIV running; DS-XIV Desktop closes it after its "Close FFXIV" delay, unless someone is using the PC. **End and close FFXIV** closes the game right away.
+
 ## [0.3.1] - 2026-12-08
 
 ### Fixed

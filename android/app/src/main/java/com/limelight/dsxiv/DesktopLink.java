@@ -197,6 +197,16 @@ public final class DesktopLink {
         call(host, "/api/otp", body, true, 10000);
     }
 
+    /** What the PC is doing: gameRunning, otpWaiting (XIVLauncher is asking for the one-time password), otpServer. */
+    public JSONObject status(String host) throws LinkException {
+        return call(host, "/api/status", null, true, 4000);
+    }
+
+    /** Closes FFXIV on the PC now. */
+    public void closeGame(String host) throws LinkException {
+        call(host, "/api/close-game", new JSONObject(), true, 6000);
+    }
+
     /** The FFXIV app's name in DS-XIV Desktop's Sunshine: starting it also starts the game. */
     public static final String GAME_APP = "FINAL FANTASY XIV";
 

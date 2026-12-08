@@ -39,12 +39,16 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
 
     private CompanionPresentation presentation;
     private TextView panelButton;
+    private TextView endButton;
+    private final Runnable endStream;
     private FrameLayout panel;
     private CompanionView panelView;
     private boolean started;
 
-    public CompanionScreens(Activity game, View streamView, String streamHost) {
+    /** endStream: asks whether to end the stream (the End buttons) */
+    public CompanionScreens(Activity game, View streamView, String streamHost, Runnable endStream) {
         this.game = game;
+        this.endStream = endStream;
         this.streamView = streamView;
         this.content = game.findViewById(android.R.id.content);
         this.displayManager = (DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
@@ -69,6 +73,11 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             }
 
             @Override
+            public Runnable endStream() {
+                return endStream;
+            }
+
+            @Override
             public boolean canSendOtp() {
                 return new DesktopLink(game).isPaired();
             }
@@ -86,7 +95,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
     }
 
     public void start() {
-        if (started || !config.enabled) {
+        if (started) {
             return;
         }
         started = true;
@@ -106,21 +115,61 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
         }
         dismissPresentation();
         removePanel();
+        removeEndButton();
     }
 
     private void update() {
         if (!started) {
             return;
         }
-        Display second = findSecondDisplay();
+        Display second = config.enabled ? findSecondDisplay() : null;
         if (second != null) {
+            // the companion has its own End button
             removePanel();
+            removeEndButton();
             showPresentation(second);
         } else {
             dismissPresentation();
-            if (config.panelButton) {
+            if (config.enabled && config.panelButton) {
                 addPanelButton();
             }
+            addEndButton();
+        }
+    }
+
+    /** One screen (or no companion): a small End button in the stream's top right corner. */
+    private void addEndButton() {
+        if (endButton != null || content == null || endStream == null) {
+            return;
+        }
+        float density = game.getResources().getDisplayMetrics().density;
+        endButton = new TextView(game);
+        endButton.setText("\u2715");
+        endButton.setTextColor(Color.WHITE);
+        endButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        endButton.setGravity(Gravity.CENTER);
+        int pad = (int) (8 * density);
+        endButton.setPadding((int) (12 * density), pad / 2 + 2, (int) (12 * density), pad / 2 + 2);
+        endButton.setBackground(CompanionView.pill(density));
+        endButton.setAlpha(0.6f);
+        endButton.setContentDescription("End the stream");
+        endButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                endStream.run();
+            }
+        });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        lp.topMargin = (int) (8 * density);
+        lp.rightMargin = (int) (8 * density);
+        content.addView(endButton, lp);
+    }
+
+    private void removeEndButton() {
+        if (endButton != null) {
+            content.removeView(endButton);
+            endButton = null;
         }
     }
 

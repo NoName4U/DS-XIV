@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -19,6 +20,10 @@ namespace DsxivDesktop
         readonly Button browse;
         readonly NumericUpDown closeAfter;
         readonly CheckBox awayBox, startBox, updatesBox;
+        readonly ComboBox screenBox;
+        readonly Label screenLine, otpLine;
+        List<string> screenIds = new List<string>();
+        string screenKey;
         readonly Label updateLine;
         readonly Button updateNow, checkNow;
         readonly LinkLabel whatsNew;
@@ -46,7 +51,7 @@ namespace DsxivDesktop
             AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
-            ClientSize = new Size(560, 780);
+            ClientSize = new Size(560, 860);
             BackColor = Color.White;
 
             var root = new FlowLayoutPanel
@@ -84,44 +89,7 @@ namespace DsxivDesktop
             pair.Controls.Add(devices);
             root.Controls.Add(pairBox);
 
-            // ---- updating ----
-
-        async void DoUpdate()
-        {
-            var u = core.Update;
-            if (u == null || updating) return;
-            if (!Updater.CanWriteAppDir(out var err))
-            {
-                MessageBox.Show(this, err, "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-            if (core.Game != null && Game.Running && MessageBox.Show(this,
-                    "Updating stops streaming for a moment (FFXIV keeps running). Update now?", "DS-XIV Desktop",
-                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
-                return;
-
-            updating = true;
-            updateNow.Enabled = checkNow.Enabled = false;
-            updateLine.Text = "Downloading version " + u.Version + "...";
-            try
-            {
-                var progress = new Progress<int>(p => updateLine.Text = "Downloading version " + u.Version + "... " + p + "%");
-                var root = await Updater.DownloadAsync(u, progress);
-                updateLine.Text = "Installing version " + u.Version + ". DS-XIV Desktop restarts by itself.";
-                updateLine.Refresh();
-                InstallUpdate?.Invoke(root);
-            }
-            catch (Exception e)
-            {
-                Log.W("update download: " + e);
-                updating = false;
-                updateNow.Enabled = checkNow.Enabled = true;
-                Refresh2();
-                MessageBox.Show(this, "The update couldn't be downloaded: " + e.Message, "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
-
-        // ---- status ----
+            // ---- status ----
             var statusBox = Group("Status", w);
             var status = Stack(statusBox);
             sunshine = Text2("", w - 30);
@@ -132,7 +100,9 @@ namespace DsxivDesktop
             away = Text2("", w - 30);
             addresses = Text2("", w - 30);
             bridge = Text2("", w - 30);
-            foreach (var c in new Control[] { sunshine, pad, padLink, game, away, addresses, bridge }) status.Controls.Add(c);
+            screenLine = Text2("", w - 30);
+            otpLine = Text2("", w - 30);
+            foreach (var c in new Control[] { sunshine, pad, padLink, game, screenLine, otpLine, away, addresses, bridge }) status.Controls.Add(c);
             root.Controls.Add(statusBox);
 
             // ---- settings ----
@@ -150,6 +120,12 @@ namespace DsxivDesktop
             pathRow.Controls.Add(path);
             pathRow.Controls.Add(browse);
             set.Controls.Add(pathRow);
+
+            set.Controls.Add(Text2("Stream this monitor (the one FFXIV is on)", w - 30));
+            screenBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = w - 40 };
+            screenBox.SelectedIndexChanged += (s, e) => ScreenPicked();
+            screenBox.DropDown += (s, e) => RefreshScreens(force: true);
+            set.Controls.Add(screenBox);
 
             var closeRow = Row();
             closeRow.Controls.Add(new Label { AutoSize = true, Text = "Close FFXIV", Margin = new Padding(0, 6, 4, 0) });
@@ -289,6 +265,65 @@ namespace DsxivDesktop
             core.SettingsChanged(restart);
         }
 
+        // ---- the monitor to stream ----
+
+        /// <summary>Fills the monitor list from Sunshine's (only when it changed, so an open list isn't disturbed).</summary>
+        void RefreshScreens(bool force)
+        {
+            if (screenBox.DroppedDown && !force) return;
+            var list = core.StreamDisplays().Where(d => d.Active).ToList();
+            var gameOn = Displays.GameMonitor();
+            var saved = core.Settings.StreamDisplay ?? "";
+            var key = string.Join("|", list.Select(d => d.DeviceId + d.Primary)) + "|" + gameOn + "|" + saved;
+
+            // which monitor the stream shows, and a hint if FFXIV is somewhere else
+            var shown = list.FirstOrDefault(d => saved != "" ? string.Equals(d.DeviceId, saved, StringComparison.OrdinalIgnoreCase) : d.Primary);
+            var gameDisp = gameOn == null ? null : list.FirstOrDefault(d => string.Equals(d.DisplayName, gameOn, StringComparison.OrdinalIgnoreCase));
+            screenLine.Text = list.Count == 0 ? "Monitor: " + (saved == "" ? "the main monitor" : "the one picked in Settings")
+                : "Monitor: the stream shows " + (shown != null ? Label(shown) : "the main monitor")
+                  + (gameDisp != null && shown != null && gameDisp.DeviceId != shown.DeviceId
+                      ? ". FFXIV is on " + gameDisp.ShortName + ": pick it under \"Stream this monitor\"." : "");
+
+            if (key == screenKey) return;
+            screenKey = key;
+            bool was = loading;
+            loading = true;
+            try
+            {
+                screenBox.Items.Clear();
+                screenIds = new List<string>();
+                screenBox.Items.Add("The main monitor (Windows' main display)");
+                screenIds.Add("");
+                foreach (var d in list)
+                {
+                    screenBox.Items.Add(Label(d) + (d.Primary ? " (main)" : "")
+                                        + (string.Equals(d.DisplayName, gameOn, StringComparison.OrdinalIgnoreCase) ? "  <- FFXIV is here" : ""));
+                    screenIds.Add(d.DeviceId);
+                }
+                if (saved != "" && !screenIds.Contains(saved, StringComparer.OrdinalIgnoreCase))
+                {
+                    screenBox.Items.Add("The monitor picked before (not connected now)");
+                    screenIds.Add(saved);
+                }
+                int at = screenIds.FindIndex(x => string.Equals(x, saved, StringComparison.OrdinalIgnoreCase));
+                screenBox.SelectedIndex = Math.Max(0, at);
+            }
+            finally { loading = was; }
+        }
+
+        static string Label(StreamDisplay d) => d.ShortName + (string.IsNullOrWhiteSpace(d.Friendly) ? "" : ": " + d.Friendly);
+
+        void ScreenPicked()
+        {
+            if (loading || screenBox.SelectedIndex < 0 || screenBox.SelectedIndex >= screenIds.Count) return;
+            var id = screenIds[screenBox.SelectedIndex];
+            if (string.Equals(id, core.Settings.StreamDisplay ?? "", StringComparison.OrdinalIgnoreCase)) return;
+            core.Settings.StreamDisplay = id;
+            Log.I("stream monitor: " + (id == "" ? "main" : id));
+            core.SettingsChanged(true); // Sunshine reads it at start
+            screenKey = null;
+        }
+
         // ---- updating ----
 
         async void DoUpdate()
@@ -356,6 +391,12 @@ namespace DsxivDesktop
             addresses.Text = "This PC: " + (lan.Count > 0 ? string.Join(", ", lan) : "no network")
                            + (ts != null ? "   Tailscale: " + ts : "");
             bridge.Text = "DS-XIV link: " + core.BridgeStatus;
+
+            var otp = Game.OtpServerEnabled();
+            otpLine.Text = "One-time password from the handheld: " + (otp == true ? "on"
+                : otp == false ? "OFF. In XIVLauncher's settings, turn on \"Enable XL Authenticator app/OTP macro support\"."
+                : "XIVLauncher's settings weren't found (only needed if XIVLauncher starts FFXIV).");
+            RefreshScreens(force: false);
 
             if (!updating)
             {

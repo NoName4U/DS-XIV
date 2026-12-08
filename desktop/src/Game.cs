@@ -13,7 +13,7 @@ namespace DsxivDesktop
     public sealed class Game
     {
         /// <summary>the game's own process, whichever launcher started it</summary>
-        const string ProcessName = "ffxiv_dx11";
+        public const string ProcessName = "ffxiv_dx11";
         /// <summary>XIVLauncher's "XL Authenticator app/OTP macro support" listens here, on this PC only</summary>
         const string OtpUrl = "http://127.0.0.1:4646/ffxivlauncher/";
 
@@ -196,6 +196,38 @@ namespace DsxivDesktop
         }
 
         // ---- one-time password ----
+
+        /// <summary>
+        /// XIVLauncher is asking for the one-time password right now: its OTP listener (port 4646) only runs while its
+        /// one-time password window is open, and only if "Enable XL Authenticator app/OTP macro support" is on.
+        /// Only connects; nothing is sent.
+        /// </summary>
+        public static bool OtpWaiting()
+        {
+            try
+            {
+                using (var c = new System.Net.Sockets.TcpClient())
+                {
+                    var t = c.ConnectAsync("127.0.0.1", 4646);
+                    return t.Wait(300) && c.Connected;
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>XIVLauncher's "Enable XL Authenticator app/OTP macro support": true, false, or null if XIVLauncher's settings weren't found</summary>
+        public static bool? OtpServerEnabled()
+        {
+            try
+            {
+                var f = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher", "launcherConfigV3.json");
+                if (!System.IO.File.Exists(f)) return null;
+                var m = System.Text.RegularExpressions.Regex.Match(System.IO.File.ReadAllText(f),
+                    "\"OtpServerEnabled\"\\s*:\\s*\"?(true|false)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                return m.Success ? (bool?)string.Equals(m.Groups[1].Value, "true", StringComparison.OrdinalIgnoreCase) : null;
+            }
+            catch (Exception) { return null; }
+        }
 
         public async Task<string> SendOtp(string otp)
         {
