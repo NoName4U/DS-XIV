@@ -100,25 +100,44 @@ jobs:
           path: out
           merge-multiple: true
 
-      # The notes come from CHANGELOG.md: the tag's own section for a release, the newest section for a test build.
+      # The version is the Android app's versionName; its notes are that version's section of CHANGELOG.md.
       - name: Release notes
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            WANT="${GITHUB_REF_NAME#v}"
-            awk -v v="$WANT" '/^## \[/{ if (p) exit; if (index($0, "[" v "]")) p=1; next } p' CHANGELOG.md > notes.md
+            VER="${GITHUB_REF_NAME#v}"
           else
-            awk '/^## \[/{ if (p) exit; p=1; next } p' CHANGELOG.md > section.md
-            { echo "Newest build of the \`${GITHUB_REF_NAME}\` branch (commit ${GITHUB_SHA::7}). Its newest changes:"; echo; cat section.md; } > notes.md
+            VER=$(grep -m1 -oP 'versionName "\K[^"]+' android/app/build.gradle)
           fi
-          {
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          awk -v v="$VER" '/^## \[/{ if (p) exit; if (index($0, "[" v "]")) p=1; next } p' CHANGELOG.md > section.md
+          downloads() {
             echo
             echo "### Downloads"
             echo "- **DS-XIV-(version).apk**: install on the handheld or phone."
             echo "- **DS-XIV-Desktop-(version).zip**: unzip on the PC (keep the folder together) and run DSXIVDesktop.exe."
-          } >> notes.md
+          }
+          { cat section.md; downloads; } > notes.md
+          { echo "Newest build of the \`${GITHUB_REF_NAME}\` branch (commit ${GITHUB_SHA::7}), version $VER. What this version adds:"; echo; cat section.md; downloads; } > test-notes.md
           cat notes.md
 
-      # Every push to a branch replaces the "test-build" pre-release, so the newest build is always one link away.
+      # Each version gets its own release, made once and never deleted or replaced.
+      # Later pushes with the same version only update the test build below.
+      - name: Publish the version's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VER" > /dev/null 2>&1; then
+            echo "Release v$VER already exists: left as it is."
+            # A release drafted by hand on GitHub may have no files yet: add them, never replace them.
+            if [ "$(gh release view "v$VER" --json assets --jq '.assets | length')" = 0 ]; then
+              gh release upload "v$VER" out/*
+            fi
+          else
+            gh release create "v$VER" out/* --target "$GITHUB_SHA" --title "DS-XIV $VER" --notes-file notes.md
+          fi
+
+      # "test-build" always holds the newest build of a branch, so it is replaced on every push.
+      # The numbered releases above keep every version.
       - name: Update the test build release
         if: startsWith(github.ref, 'refs/heads/')
         env:
@@ -126,10 +145,4 @@ jobs:
         run: |
           gh release delete test-build --cleanup-tag --yes || true
           gh release create test-build out/* --prerelease --target "$GITHUB_SHA" \
-            --title "Test build (${GITHUB_REF_NAME})" --notes-file notes.md
-
-      - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --title "DS-XIV ${GITHUB_REF_NAME#v}" --notes-file notes.md
+            --title "Test build (${GITHUB_REF_NAME})" --notes-file test-notes.md

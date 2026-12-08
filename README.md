@@ -69,7 +69,7 @@ DS-XIV Desktop uses TCP 11438 (the app's link) and UDP 11439 (finding the PC on 
 
 ## Building
 
-GitHub Actions builds both programs on every push (`.github/workflows/build.yml`) and updates the **test-build** pre-release; a `v*` tag makes a normal release. Release notes come from [CHANGELOG.md](CHANGELOG.md).
+GitHub Actions builds both programs on every push (`.github/workflows/build.yml`). Each version (the app's `versionName`) gets its own release, **DS-XIV x.y.z**, made the first time that version is built and never deleted. The **test-build** pre-release is replaced on every push, so it always holds the newest build. Release notes come from that version's section of [CHANGELOG.md](CHANGELOG.md).
 
 ```bash
 # Android: JDK 21 and the Android SDK (platform 37, NDK 29.0.14206865)
