@@ -3,3 +3,6 @@ desktop/bin/
 desktop/obj/
 build/
 out/
+
+# built in CI from net/dsxivnet (gomobile bind)
+android/app/libs/dsxivnet*

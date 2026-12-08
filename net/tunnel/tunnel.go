@@ -181,6 +181,16 @@ func (n *Node) WaitRunning(ctx context.Context) (netip.Addr, error) {
 	}
 }
 
+// NetworkChanged tells Tailscale the device's network changed (Wi-Fi to mobile data, say), so it finds a new path at
+// once. Android apps call it from their network callback: the app sandbox hides the system's own change events.
+func (n *Node) NetworkChanged() {
+	if sys := n.srv.Sys(); sys != nil {
+		if nm, ok := sys.NetMon.GetOK(); ok && nm != nil {
+			nm.InjectEvent()
+		}
+	}
+}
+
 func (n *Node) keep(c io.Closer) {
 	n.mu.Lock()
 	n.closers = append(n.closers, c)

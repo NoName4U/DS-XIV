@@ -33,9 +33,11 @@ public final class DesktopLink {
     private static final int TIMEOUT_MS = 6000;
 
     private final SharedPreferences prefs;
+    private final Context app;
 
     public DesktopLink(Context context) {
-        prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        app = context.getApplicationContext();
+        prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     // ---- what's saved after pairing ----
@@ -66,6 +68,9 @@ public final class DesktopLink {
         List<String> out = new java.util.ArrayList<String>();
         if (!lanAddress().isEmpty()) {
             out.add(lanAddress());
+        }
+        if (Anywhere.ready(app)) {
+            out.add(Anywhere.LOCAL); // "Play anywhere": the PC's link through the tunnel
         }
         if (!publicAddress().isEmpty() && !out.contains(publicAddress())) {
             out.add(publicAddress());
@@ -258,6 +263,26 @@ public final class DesktopLink {
         } catch (JSONException ignored) {
         }
         return call(host, "/api/session", body, true, 6000);
+    }
+
+    /** DS-XIV Desktop's "Play anywhere" state; enable turns it on there too. */
+    public JSONObject tunnel(String host, boolean enable) throws LinkException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("enable", enable);
+        } catch (JSONException ignored) {
+        }
+        return call(host, "/api/tunnel", body, true, 8000);
+    }
+
+    /** Opens this handheld's Tailscale sign-in page in the PC's browser. */
+    public void openSignIn(String host, String url) throws LinkException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("url", url);
+        } catch (JSONException ignored) {
+        }
+        call(host, "/api/open-signin", body, true, 8000);
     }
 
     private JSONObject call(String host, String path, JSONObject body, boolean auth, int timeoutMs) throws LinkException {

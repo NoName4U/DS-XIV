@@ -629,12 +629,16 @@ public class ComputerManagerService extends Service {
         ParallelPollTuple manualInfo = new ParallelPollTuple(details.manualAddress, details);
         ParallelPollTuple remoteInfo = new ParallelPollTuple(details.remoteAddress, details);
         ParallelPollTuple ipv6Info = new ParallelPollTuple(details.ipv6Address, details);
+        // DS-XIV "Play anywhere": the PC's ports open on 127.0.0.1 through the embedded Tailscale device
+        // (only the PC with this uuid answers there: tryPollIp checks)
+        ParallelPollTuple tunnelInfo = new ParallelPollTuple(tunnelAddress(details), details);
 
         // These must be started in order of precedence for the deduplication algorithm
         // to result in the correct behavior.
         HashSet<ComputerDetails.AddressTuple> uniqueAddresses = new HashSet<>();
         startParallelPollThread(localInfo, uniqueAddresses);
         startParallelPollThread(manualInfo, uniqueAddresses);
+        startParallelPollThread(tunnelInfo, uniqueAddresses);
         startParallelPollThread(remoteInfo, uniqueAddresses);
         startParallelPollThread(ipv6Info, uniqueAddresses);
 
@@ -660,6 +664,18 @@ public class ComputerManagerService extends Service {
                 if (manualInfo.returnedDetails != null) {
                     manualInfo.returnedDetails.activeAddress = manualInfo.address;
                     return manualInfo.returnedDetails;
+                }
+            }
+
+            // Now DS-XIV's tunnel (before the internet address: it doesn't need the router)
+            synchronized (tunnelInfo) {
+                while (!tunnelInfo.complete) {
+                    tunnelInfo.wait();
+                }
+
+                if (tunnelInfo.returnedDetails != null) {
+                    tunnelInfo.returnedDetails.activeAddress = tunnelInfo.address;
+                    return tunnelInfo.returnedDetails;
                 }
             }
 
@@ -691,11 +707,25 @@ public class ComputerManagerService extends Service {
             // interrupted by an attempt to stop polling.
             localInfo.interrupt();
             manualInfo.interrupt();
+            tunnelInfo.interrupt();
             remoteInfo.interrupt();
             ipv6Info.interrupt();
         }
 
         return null;
+    }
+
+    /** 127.0.0.1 with the PC's port while DS-XIV's "Play anywhere" tunnel runs, else null */
+    private ComputerDetails.AddressTuple tunnelAddress(ComputerDetails details) {
+        com.limelight.dsxiv.Anywhere.startIfEnabled(this);
+        if (!com.limelight.dsxiv.Anywhere.ready(this)) {
+            return null;
+        }
+        com.limelight.dsxiv.Anywhere.refreshPc(this);
+        int port = details.manualAddress != null ? details.manualAddress.port
+                : details.localAddress != null ? details.localAddress.port
+                : NvHTTP.DEFAULT_HTTP_PORT;
+        return new ComputerDetails.AddressTuple(com.limelight.dsxiv.Anywhere.LOCAL, port);
     }
 
     private boolean pollComputer(ComputerDetails details) throws InterruptedException {

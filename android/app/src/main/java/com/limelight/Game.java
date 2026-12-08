@@ -810,7 +810,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setEnableSops(prefConfig.enableSops)
                 .enableLocalAudioPlayback(prefConfig.playHostAudio)
                 .setMaxPacketSize(1392)
-                .setRemoteConfiguration(StreamConfiguration.STREAM_CFG_AUTO) // NvConnection will perform LAN and VPN detection
+                // NvConnection detects LAN and VPN by itself; DS-XIV's "Play anywhere" tunnel (127.0.0.1) counts as remote,
+                // for packets that fit the tunnel without splitting
+                .setRemoteConfiguration(com.limelight.dsxiv.Anywhere.LOCAL.equals(host)
+                        ? StreamConfiguration.STREAM_CFG_REMOTE : StreamConfiguration.STREAM_CFG_AUTO)
                 .setSupportedVideoFormats(supportedVideoFormats)
                 .setAttachedGamepadMask(gamepadMask)
                 .setClientRefreshRateX100((int)(displayRefreshRate * 100))

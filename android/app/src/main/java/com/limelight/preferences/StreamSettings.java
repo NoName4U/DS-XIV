@@ -290,6 +290,18 @@ public class StreamSettings extends Activity {
                 });
             }
 
+            // DS-XIV: "Play anywhere" (built-in Tailscale) has its own screen
+            Preference anywhere = findPreference("dsxiv_anywhere");
+            if (anywhere != null) {
+                anywhere.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+                    @Override
+                    public boolean onPreferenceClick(Preference preference) {
+                        startActivity(new Intent(getActivity(), com.limelight.dsxiv.AnywhereActivity.class));
+                        return true;
+                    }
+                });
+            }
+
             // DS-XIV: which PC monitor to stream
             Preference pcMonitor = findPreference("dsxiv_pc_monitor");
             if (pcMonitor != null) {

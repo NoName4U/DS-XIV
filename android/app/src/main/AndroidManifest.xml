@@ -195,6 +195,11 @@
             <meta-data android:name="WindowManagerPreference:FreeformWindowOrientation" android:value="landscape" />
         </activity>
         <activity
+            android:name=".dsxiv.AnywhereActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:label="Play anywhere" />
+        <activity
             android:name=".dsxiv.MonitorSwitchActivity"
             android:exported="false"
             android:resizeableActivity="true"

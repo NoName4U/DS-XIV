@@ -31,3 +31,7 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# DS-XIV "Play anywhere": the gomobile-bound Go library calls into these classes from native code
+-keep class go.** { *; }
+-keep class com.limelight.dsxiv.dsxivnet.** { *; }
