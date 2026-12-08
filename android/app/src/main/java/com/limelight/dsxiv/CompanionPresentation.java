@@ -21,13 +21,15 @@ import android.view.WindowManager;
 public class CompanionPresentation extends Presentation {
     private final Activity game;
     private final String url;
+    private final CompanionView.Actions actions;
     private CompanionView view;
     private boolean textInput;
 
-    public CompanionPresentation(Activity game, Display display, String url) {
+    public CompanionPresentation(Activity game, Display display, String url, CompanionView.Actions actions) {
         super(game, display);
         this.game = game;
         this.url = url;
+        this.actions = actions;
     }
 
     @Override
@@ -46,7 +48,7 @@ public class CompanionPresentation extends Presentation {
             public void setTextInput(boolean on) {
                 setFocusable(on);
             }
-        });
+        }, actions);
         setContentView(view);
         hideSystemBars();
     }

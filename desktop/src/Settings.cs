@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.Win32;
+
+namespace DsxivDesktop
+{
+    public sealed class PairedDevice
+    {
+        public string Name { get; set; }
+        /// <summary>SHA-256 of the device's token; the token itself only lives on the device</summary>
+        public string TokenHash { get; set; }
+        public string Added { get; set; }
+    }
+
+    /// <summary>%LOCALAPPDATA%\DS-XIV\settings.json</summary>
+    public sealed class Settings
+    {
+        public const string LaunchSteam = "steam";
+        public const string LaunchXivLauncher = "xivlauncher";
+        public const string LaunchOfficial = "official";
+        public const string LaunchNone = "none";
+
+        /// <summary>FFXIV's Steam app id: launching it runs whatever Steam's Launch Options say (XIVLauncher included)</summary>
+        public const string SteamUri = "steam://rungameid/39210";
+
+        public string LaunchMethod { get; set; } = LaunchSteam;
+        public string XivLauncherPath { get; set; } = DefaultXivLauncher;
+        public string OfficialLauncherPath { get; set; } = DefaultOfficial;
+        /// <summary>close FFXIV this many minutes after the last stream ends (0 = never)</summary>
+        public int CloseAfterMinutes { get; set; } = 5;
+        /// <summary>ask the router to open the ports for streaming from outside the home network (UPnP)</summary>
+        public bool AwayFromHome { get; set; } = true;
+        public bool StartWithWindows { get; set; }
+        /// <summary>the private Sunshine's base port (0 = pick one)</summary>
+        public int SunshinePort { get; set; }
+        public string SunshineUser { get; set; } = "";
+        /// <summary>DPAPI-protected (this Windows account only)</summary>
+        public string SunshinePassProtected { get; set; } = "";
+        /// <summary>the XIV Duo plugin's port, opened on the router with the others so the companion works away from home</summary>
+        public int CompanionPort { get; set; } = 11436;
+        public List<PairedDevice> Devices { get; set; } = new List<PairedDevice>();
+
+        public static string DefaultXivLauncher => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XIVLauncher", "XIVLauncher.exe");
+
+        public static string DefaultOfficial => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            "SquareEnix", "FINAL FANTASY XIV - A Realm Reborn", "boot", "ffxivboot.exe");
+
+        static string FilePath => Path.Combine(Paths.DataDir, "settings.json");
+        static readonly object Gate = new object();
+
+        public static Settings Load()
+        {
+            Settings s = null;
+            try
+            {
+                if (File.Exists(FilePath)) s = Json.Read<Settings>(File.ReadAllText(FilePath));
+            }
+            catch (Exception e) { Log.W("settings: " + e.Message); }
+            s ??= new Settings();
+            s.Devices ??= new List<PairedDevice>();
+            if (string.IsNullOrEmpty(s.LaunchMethod)) s.LaunchMethod = LaunchSteam;
+            if (string.IsNullOrEmpty(s.XivLauncherPath)) s.XivLauncherPath = DefaultXivLauncher;
+            if (string.IsNullOrEmpty(s.OfficialLauncherPath)) s.OfficialLauncherPath = DefaultOfficial;
+            if (s.CompanionPort <= 0) s.CompanionPort = 11436;
+            if (s.CloseAfterMinutes < 0) s.CloseAfterMinutes = 0;
+            return s;
+        }
+
+        public void Save()
+        {
+            lock (Gate)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Paths.DataDir);
+                    var tmp = FilePath + ".tmp";
+                    File.WriteAllText(tmp, Json.Write(this));
+                    if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null);
+                    else File.Move(tmp, FilePath);
+                }
+                catch (Exception e) { Log.W("settings save: " + e.Message); }
+            }
+        }
+
+        public bool IsDeviceToken(string token)
+        {
+            if (string.IsNullOrEmpty(token)) return false;
+            var h = Crypto.Sha256(token);
+            lock (Gate) return Devices.Any(d => Crypto.Same(d.TokenHash, h));
+        }
+
+        public void AddDevice(string name, string token)
+        {
+            lock (Gate)
+            {
+                Devices.Add(new PairedDevice
+                {
+                    Name = string.IsNullOrWhiteSpace(name) ? "Device" : name.Trim(),
+                    TokenHash = Crypto.Sha256(token),
+                    Added = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
+                });
+            }
+            Save();
+        }
+
+        public void ForgetDevices()
+        {
+            lock (Gate) Devices.Clear();
+            Save();
+        }
+
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string RunName = "DS-XIV Desktop";
+
+        public void ApplyStartWithWindows()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                {
+                    if (k == null) return;
+                    if (StartWithWindows) k.SetValue(RunName, "\"" + Paths.Exe + "\" --tray");
+                    else if (k.GetValue(RunName) != null) k.DeleteValue(RunName, false);
+                }
+            }
+            catch (Exception e) { Log.W("start with Windows: " + e.Message); }
+        }
+    }
+}

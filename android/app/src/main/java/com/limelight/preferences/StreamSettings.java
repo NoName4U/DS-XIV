@@ -1,5 +1,6 @@
 package com.limelight.preferences;
 
+import com.limelight.dsxiv.DesktopPairActivity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -276,6 +277,18 @@ public class StreamSettings extends Activity {
 
             addPreferencesFromResource(R.xml.preferences);
             PreferenceScreen screen = getPreferenceScreen();
+
+            // DS-XIV: pairing with DS-XIV Desktop opens its own screen
+            Preference pairDesktop = findPreference("dsxiv_pair_desktop");
+            if (pairDesktop != null) {
+                pairDesktop.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+                    @Override
+                    public boolean onPreferenceClick(Preference preference) {
+                        startActivity(new Intent(getActivity(), DesktopPairActivity.class));
+                        return true;
+                    }
+                });
+            }
 
             // hide on-screen controls category on non touch screen devices
             if (!getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {

@@ -1,5 +1,7 @@
 package com.limelight;
 
+import com.limelight.dsxiv.DesktopPairActivity;
+import com.limelight.dsxiv.DesktopLink;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.UnknownHostException;
@@ -32,7 +34,10 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Service;
 import android.content.ComponentName;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.ServiceConnection;
 import android.content.res.Configuration;
 import android.opengl.GLSurfaceView;
@@ -308,6 +313,30 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         inForeground = true;
         startComputerUpdates();
+
+        // DS-XIV: offer pairing with DS-XIV Desktop once, on first use
+        offerDesktopPairing();
+    }
+
+    private void offerDesktopPairing() {
+        final SharedPreferences prefs = getSharedPreferences("dsxiv_ui", MODE_PRIVATE);
+        if (prefs.getBoolean("pairOffered", false) || new DesktopLink(this).isPaired()) {
+            return;
+        }
+        prefs.edit().putBoolean("pairOffered", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Set up DS-XIV")
+                .setMessage("Install and open DS-XIV Desktop on your PC, then pair with the 6-digit code it shows. "
+                        + "It sets up streaming for you and starts FFXIV the way you normally do.\n\n"
+                        + "You can do this later in Settings > DS-XIV companion.")
+                .setPositiveButton("Pair now", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        startActivity(new Intent(PcView.this, DesktopPairActivity.class));
+                    }
+                })
+                .setNegativeButton("Later", null)
+                .show();
     }
 
     @Override

@@ -1,0 +1,18 @@
+DS-XIV Desktop: third-party notices
+===================================
+
+DS-XIV Desktop is licensed under the GNU General Public License v3.0 (LICENSE.txt).
+
+Sunshine (@SUNSHINE_VERSION@), in the "sunshine" folder
+  https://github.com/LizardByte/Sunshine
+  Copyright LizardByte and contributors. GNU General Public License v3.0.
+  Unmodified official release (Sunshine-Windows-AMD64-lite.zip). Its source code for this exact version:
+  https://github.com/LizardByte/Sunshine/tree/@SUNSHINE_VERSION@
+  Its own third-party licences are in the sunshine folder.
+
+DS Forever Desktop
+  https://github.com/Jreese702/DS-Forever (GPL-3.0)
+  DS-XIV Desktop's way of running a private Sunshine (its config, ports and API calls) follows DS Forever Desktop's.
+
+FINAL FANTASY XIV is a registered trademark of Square Enix Holdings Co., Ltd. DS-XIV is an unofficial fan project,
+not affiliated with or endorsed by Square Enix.

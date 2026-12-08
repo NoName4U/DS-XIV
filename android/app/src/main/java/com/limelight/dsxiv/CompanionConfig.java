@@ -17,6 +17,8 @@ public final class CompanionConfig {
 
     /** The XIV Duo plugin's default HTTP/WebSocket port. */
     public static final int DEFAULT_PORT = 11436;
+    /** The app DS-XIV Desktop adds to its Sunshine. */
+    public static final String DEFAULT_AUTOSTART_APP = "FINAL FANTASY XIV";
 
     /** Show the companion at all (second screen, or the side panel on a single screen). */
     public final boolean enabled;
@@ -52,7 +54,7 @@ public final class CompanionConfig {
                 p.getString(KEY_HOST, "").trim(),
                 port,
                 p.getBoolean(KEY_PANEL_BUTTON, true),
-                p.getString(KEY_AUTOSTART_APP, "").trim());
+                p.getString(KEY_AUTOSTART_APP, DEFAULT_AUTOSTART_APP).trim());
     }
 
     /**

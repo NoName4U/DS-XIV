@@ -11,4 +11,8 @@
     <string name="dsxiv_summary_host">Leave empty to use the PC you\'re streaming from. Or enter an address (or a full http:// link) if the plugin runs somewhere else.</string>
     <string name="dsxiv_title_autostart">Start this app by itself</string>
     <string name="dsxiv_summary_autostart">The name of an app in the PC\'s list (for example FINAL FANTASY XIV). It starts as soon as you open that PC. Leave empty to choose by hand.</string>
+    <string name="dsxiv_title_pair">DS-XIV Desktop: pair with a code</string>
+    <string name="dsxiv_summary_pair">Links this device to DS-XIV Desktop on your PC: it adds the PC, pairs the stream, and lets the handheld send your one-time password</string>
+    <string name="dsxiv_title_swap">Game on the second screen</string>
+    <string name="dsxiv_summary_swap">Swap the screens: the game on the other screen and the companion on this one. The swap button on the companion does the same.</string>
 </resources>

@@ -4,6 +4,15 @@
 
     <PreferenceCategory android:title="@string/dsxiv_category_companion"
         android:key="dsxiv_category_companion">
+        <Preference
+            android:key="dsxiv_pair_desktop"
+            android:title="@string/dsxiv_title_pair"
+            android:summary="@string/dsxiv_summary_pair" />
+        <CheckBoxPreference
+            android:key="dsxiv_game_on_secondary"
+            android:title="@string/dsxiv_title_swap"
+            android:summary="@string/dsxiv_summary_swap"
+            android:defaultValue="false" />
         <CheckBoxPreference
             android:key="dsxiv_companion_enabled"
             android:title="@string/dsxiv_title_enabled"
@@ -14,7 +23,7 @@
             android:title="@string/dsxiv_title_autostart"
             android:summary="@string/dsxiv_summary_autostart"
             android:singleLine="true"
-            android:defaultValue="" />
+            android:defaultValue="FINAL FANTASY XIV" />
         <CheckBoxPreference
             android:key="dsxiv_panel_button"
             android:title="@string/dsxiv_title_panel_button"

@@ -1,6 +1,7 @@
 package com.limelight;
 
 
+import com.limelight.dsxiv.DesktopLink;
 import com.limelight.dsxiv.CompanionScreens;
 import com.limelight.binding.PlatformBinding;
 import com.limelight.binding.audio.AndroidAudioRenderer;
@@ -174,6 +175,31 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public static final String EXTRA_HOST = "Host";
 
     private CompanionScreens companionScreens;
+    private String dsxivHost;
+    private boolean dsxivSessionStarted;
+
+    /** DS-XIV: tells DS-XIV Desktop a stream started or ended (it closes FFXIV a while after the last one ends). */
+    private void notifyDesktop(final boolean started) {
+        if (started == dsxivSessionStarted || dsxivHost == null) {
+            return;
+        }
+        dsxivSessionStarted = started;
+        final DesktopLink link = new DesktopLink(this);
+        if (!link.isPaired()) {
+            return;
+        }
+        final String host = dsxivHost;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    link.session(host, started);
+                } catch (DesktopLink.LinkException e) {
+                    LimeLog.info("DS-XIV Desktop: " + e.getMessage());
+                }
+            }
+        }, "DSXIV-session").start();
+    }
     public static final String EXTRA_PORT = "Port";
     public static final String EXTRA_HTTPS_PORT = "HttpsPort";
     public static final String EXTRA_APP_NAME = "AppName";
@@ -322,6 +348,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         byte[] derCertData = Game.this.getIntent().getByteArrayExtra(EXTRA_SERVER_CERT);
 
         // DS-XIV: the companion on the second screen (or a side panel on one screen)
+        dsxivHost = host;
         companionScreens = new CompanionScreens(this, streamView, host);
         companionScreens.start();
 
@@ -1093,6 +1120,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (companionScreens != null) {
             companionScreens.stop();
         }
+        notifyDesktop(false);
 
         SpinnerDialog.closeDialogs(this);
         Dialog.closeDialogs();
@@ -2429,6 +2457,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 connected = true;
                 connecting = false;
                 updatePipAutoEnter();
+                notifyDesktop(true);
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone

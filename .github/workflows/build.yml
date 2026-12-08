@@ -1,0 +1,135 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Gradle downloads the exact SDK platform and NDK the build asks for, once the licenses are accepted.
+      - name: Accept the Android SDK licenses
+        run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Build the APK
+        run: ./gradlew --no-daemon assembleNonRootRelease
+
+      - name: Name the APK
+        run: |
+          VERSION=$(sed -n 's/^ *versionName "\(.*\)"/\1/p' app/build.gradle)
+          mkdir -p ../out
+          cp "$(ls app/build/outputs/apk/nonRoot/release/*.apk | head -n 1)" "../out/DS-XIV-${VERSION}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*.apk
+
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build DS-XIV Desktop
+        run: dotnet build desktop/DsxivDesktop.csproj -c Release -o build/desktop
+
+      # The pinned Sunshine release (desktop/sunshine.lock), checked against its SHA-256.
+      - name: Fetch Sunshine
+        run: |
+          eval "$(grep -E '^(version|asset|sha256)=' desktop/sunshine.lock)"
+          curl -fsSL -o sunshine.zip "https://github.com/LizardByte/Sunshine/releases/download/${version}/${asset}"
+          echo "${sha256}  sunshine.zip" | sha256sum -c -
+          mkdir -p build/sunshine && unzip -q sunshine.zip -d build/sunshine
+          test -f build/sunshine/Sunshine/sunshine.exe
+          echo "SUNSHINE_VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Package
+        run: |
+          VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' desktop/DsxivDesktop.csproj)
+          STAGE="out/DS-XIV-Desktop"
+          mkdir -p "$STAGE"
+          cp build/desktop/DSXIVDesktop.exe build/desktop/DSXIVDesktop.exe.config "$STAGE/"
+          cp -r build/sunshine "$STAGE/sunshine"
+          cp LICENSE "$STAGE/LICENSE.txt"
+          sed "s/@SUNSHINE_VERSION@/${SUNSHINE_VERSION}/g" desktop/package/THIRD_PARTY_NOTICES.txt > "$STAGE/THIRD_PARTY_NOTICES.txt"
+          cp desktop/package/README.txt "$STAGE/README.txt"
+          (cd out && zip -qr "DS-XIV-Desktop-${VERSION}.zip" DS-XIV-Desktop)
+          rm -rf "$STAGE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: out/*.zip
+
+  release:
+    needs: [android, desktop]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      # The notes come from CHANGELOG.md: the tag's own section for a release, the newest section for a test build.
+      - name: Release notes
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            WANT="${GITHUB_REF_NAME#v}"
+            awk -v v="$WANT" '/^## \[/{ if (p) exit; if (index($0, "[" v "]")) p=1; next } p' CHANGELOG.md > notes.md
+          else
+            awk '/^## \[/{ if (p) exit; p=1; next } p' CHANGELOG.md > section.md
+            { echo "Newest build of the \`${GITHUB_REF_NAME}\` branch (commit ${GITHUB_SHA::7}). Its newest changes:"; echo; cat section.md; } > notes.md
+          fi
+          {
+            echo
+            echo "### Downloads"
+            echo "- **DS-XIV-(version).apk**: install on the handheld or phone."
+            echo "- **DS-XIV-Desktop-(version).zip**: unzip on the PC (keep the folder together) and run DSXIVDesktop.exe."
+          } >> notes.md
+          cat notes.md
+
+      # Every push to a branch replaces the "test-build" pre-release, so the newest build is always one link away.
+      - name: Update the test build release
+        if: startsWith(github.ref, 'refs/heads/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete test-build --cleanup-tag --yes || true
+          gh release create test-build out/* --prerelease --target "$GITHUB_SHA" \
+            --title "Test build (${GITHUB_REF_NAME})" --notes-file notes.md
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "DS-XIV ${GITHUB_REF_NAME#v}" --notes-file notes.md

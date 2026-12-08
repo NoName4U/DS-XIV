@@ -1,0 +1,467 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace DsxivDesktop
+{
+    /// <summary>
+    /// DS-XIV's own copy of Sunshine (bundled in the release zip): its config, apps, login, certificate and log all live in
+    /// %LOCALAPPDATA%\DS-XIV\sunshine, and it uses its own ports, so a Sunshine or Apollo the player installed themselves is never
+    /// touched. The approach follows DS Forever Desktop (github.com/Jreese702/DS-Forever, GPL-3.0).
+    /// </summary>
+    public sealed class SunshineFiles
+    {
+        public string ExeDir;
+        public string DataDir => Path.Combine(Paths.DataDir, "sunshine");
+        public string Exe => ExeDir == null ? null : Path.Combine(ExeDir, "sunshine.exe");
+        public string Conf => Path.Combine(DataDir, "sunshine.conf");
+        public string State => Path.Combine(DataDir, "sunshine_state.json");
+        public string Credentials => Path.Combine(DataDir, "credentials.json");
+        public string Apps => Path.Combine(DataDir, "apps.json");
+        public string Cert => Path.Combine(DataDir, "cacert.pem");
+        public string Pkey => Path.Combine(DataDir, "cakey.pem");
+        public string LogFile => Path.Combine(DataDir, "sunshine.log");
+
+        public const string GameAppName = "FINAL FANTASY XIV";
+
+        static string P(string path) => path.Replace('\\', '/');
+
+        public void Write(int basePort, bool upnp)
+        {
+            Directory.CreateDirectory(DataDir);
+            var kv = new List<KeyValuePair<string, string>>
+            {
+                new("sunshine_name", SafeName(Environment.MachineName)),
+                new("port", basePort.ToString()),
+                new("address_family", "ipv4"),
+                // the web page / API answers this PC only; DS-XIV Desktop is the only thing that talks to it
+                new("origin_web_ui_allowed", "pc"),
+                // "Away from home": Sunshine asks the router to forward its own ports
+                new("upnp", upnp ? "enabled" : "disabled"),
+                new("system_tray", "disabled"),
+                new("notify_pre_releases", "disabled"),
+                new("install_steam_audio_drivers", "disabled"),
+                new("nvenc_opengl_vulkan_on_dxgi", "disabled"),
+                new("hevc_mode", "0"),
+                new("av1_mode", "0"),
+                new("min_log_level", "2"),
+                new("file_state", P(State)),
+                new("credentials_file", P(Credentials)),
+                new("file_apps", P(Apps)),
+                new("cert", P(Cert)),
+                new("pkey", P(Pkey)),
+                new("log_path", P(LogFile)),
+            };
+            var sb = new StringBuilder("# Written by DS-XIV Desktop. Edits are replaced at the next start.\n");
+            foreach (var p in kv) sb.Append(p.Key).Append(" = ").Append(p.Value).Append('\n');
+            File.WriteAllText(Conf, sb.ToString(), new UTF8Encoding(false));
+            File.WriteAllText(Apps, AppsJson(), new UTF8Encoding(false));
+        }
+
+        /// <summary>
+        /// Two apps. "FINAL FANTASY XIV": starting it asks DS-XIV Desktop to start the game the player's way (Steam, XIVLauncher or
+        /// the official launcher) unless it already runs. "Desktop": just the screen. Both tell DS-XIV Desktop when a stream starts and
+        /// stops (the prep commands), which drives "close FFXIV after the stream".
+        /// </summary>
+        static string AppsJson()
+        {
+            var exe = "\"" + Paths.Exe + "\"";
+            object Prep() => new object[]
+            {
+                new Dictionary<string, object>
+                {
+                    ["do"] = exe + " --event stream-start",
+                    ["undo"] = exe + " --event stream-stop",
+                    ["elevated"] = false,
+                }
+            };
+            var game = new Dictionary<string, object>
+            {
+                ["name"] = GameAppName,
+                ["auto-detach"] = true,
+                ["wait-all"] = false,
+                ["prep-cmd"] = Prep(),
+                ["detached"] = new object[] { exe + " --event launch" },
+            };
+            var desktop = new Dictionary<string, object>
+            {
+                ["name"] = "Desktop",
+                ["image-path"] = "desktop.png",
+                ["auto-detach"] = true,
+                ["wait-all"] = false,
+                ["prep-cmd"] = Prep(),
+            };
+            return Json.Write(new Dictionary<string, object>
+            {
+                ["env"] = new Dictionary<string, object>(),
+                ["apps"] = new object[] { game, desktop },
+            });
+        }
+
+        static string SafeName(string s)
+        {
+            var t = new string((s ?? "PC").Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == ' ').ToArray()).Trim();
+            return t.Length == 0 ? "PC" : (t.Length > 40 ? t.Substring(0, 40) : t);
+        }
+    }
+
+    /// <summary>
+    /// Picks Sunshine's base port: never the stock block (47984-48010) a separately installed Sunshine or Apollo uses.
+    /// HTTP = base, HTTPS = base-5, web/API = base+1, RTSP = base+21, UDP video/control/audio = base+9..11.
+    /// </summary>
+    public static class PortPlanner
+    {
+        static readonly int[] Candidates = { 50989, 51189, 46989, 45989, 44989 };
+        static readonly int[] TcpOffsets = { -5, 0, 1, 21 };
+        static readonly int[] UdpOffsets = { 9, 10, 11 };
+
+        public static int Pick(int sticky)
+        {
+            var order = new List<int>();
+            if (sticky > 0) order.Add(sticky);
+            order.AddRange(Candidates.Where(c => c != sticky));
+            foreach (var b in order)
+                if (TcpOffsets.All(o => TcpFree(b + o)) && UdpOffsets.All(o => UdpFree(b + o))) return b;
+            return sticky > 0 ? sticky : Candidates[0];
+        }
+
+        public static IEnumerable<int> TcpPorts(int b) => TcpOffsets.Select(o => b + o);
+        public static IEnumerable<int> UdpPorts(int b) => UdpOffsets.Select(o => b + o);
+
+        // read from the listener table rather than by binding: a test bind is itself what raises the Windows Firewall prompt
+        static bool TcpFree(int port)
+        {
+            try { return !System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == port); }
+            catch (Exception) { return true; }
+        }
+
+        static bool UdpFree(int port)
+        {
+            try { return !System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners().Any(e => e.Port == port); }
+            catch (Exception) { return true; }
+        }
+    }
+
+    /// <summary>
+    /// Runs the bundled sunshine.exe as a windowless child process (not a service), stopped with DS-XIV Desktop. A Windows job
+    /// object makes sure it also goes if DS-XIV Desktop is killed. It is restarted with a back-off if it dies on its own.
+    /// </summary>
+    public sealed class SunshineHost : IDisposable
+    {
+        readonly SunshineFiles files;
+        readonly object gate = new object();
+        Process proc;
+        IntPtr job = IntPtr.Zero;
+        bool wanted;
+        int crashes;
+        Timer restartTimer;
+
+        public string Status { get; private set; } = "stopped";
+        public event Action Changed;
+
+        public SunshineHost(SunshineFiles files) { this.files = files; }
+
+        public bool Available => files.Exe != null && File.Exists(files.Exe);
+        public bool Running { get { lock (gate) return proc != null && !proc.HasExited; } }
+
+        void Say(string s)
+        {
+            Status = s;
+            Log.I("sunshine: " + s);
+            try { Changed?.Invoke(); } catch (Exception) { }
+        }
+
+        ProcessStartInfo Psi(string args) => new ProcessStartInfo(files.Exe, args)
+        {
+            WorkingDirectory = files.ExeDir, // Sunshine finds its assets/ (web files, shaders) from here
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = true,
+        };
+
+        /// <summary>sunshine.exe &lt;conf&gt; --creds user pass: writes the API login into our credentials file, then exits</summary>
+        public bool SetCredentials(string user, string pass)
+        {
+            if (!Available) return false;
+            try
+            {
+                using (var p = Process.Start(Psi("\"" + files.Conf + "\" --creds " + user + " " + pass)))
+                {
+                    p.StandardOutput.ReadToEnd();
+                    if (!p.WaitForExit(30000)) { try { p.Kill(); } catch (Exception) { } return false; }
+                }
+            }
+            catch (Exception e) { Log.W("sunshine --creds: " + e.Message); return false; }
+            return File.Exists(files.Credentials);
+        }
+
+        public void Start()
+        {
+            lock (gate)
+            {
+                wanted = true;
+                if (proc != null && !proc.HasExited) return;
+                if (!Available) { Say("not found (the sunshine folder is missing next to DSXIVDesktop.exe)"); return; }
+                try
+                {
+                    var p = new Process { StartInfo = Psi("\"" + files.Conf + "\""), EnableRaisingEvents = true };
+                    p.OutputDataReceived += (s, e) => { };
+                    p.ErrorDataReceived += (s, e) => { };
+                    p.Exited += OnExited;
+                    p.Start();
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
+                    AddToJob(p);
+                    proc = p;
+                    Say("running");
+                }
+                catch (Exception e) { Say("failed to start: " + e.Message); }
+            }
+        }
+
+        void OnExited(object sender, EventArgs e)
+        {
+            int code = -1;
+            try { code = ((Process)sender).ExitCode; } catch (Exception) { }
+            lock (gate)
+            {
+                if (!ReferenceEquals(sender, proc)) return;
+                proc = null;
+                if (!wanted) { Say("stopped"); return; }
+                crashes++;
+                int delay = Math.Min(60, 2 << Math.Min(crashes, 5));
+                Say("stopped unexpectedly (code " + code + "), restarting in " + delay + " s");
+                restartTimer?.Dispose();
+                restartTimer = new Timer(_ => { if (wanted) Start(); }, null, delay * 1000, Timeout.Infinite);
+            }
+        }
+
+        public void Stop()
+        {
+            Process p;
+            lock (gate)
+            {
+                wanted = false;
+                restartTimer?.Dispose();
+                restartTimer = null;
+                p = proc;
+                proc = null;
+            }
+            if (p == null) return;
+            try
+            {
+                if (!p.HasExited)
+                {
+                    p.Kill();
+                    p.WaitForExit(5000);
+                }
+            }
+            catch (Exception) { }
+            Say("stopped");
+        }
+
+        public void Dispose()
+        {
+            Stop();
+            if (job != IntPtr.Zero) { CloseHandle(job); job = IntPtr.Zero; }
+        }
+
+        void AddToJob(Process p)
+        {
+            try
+            {
+                if (job == IntPtr.Zero)
+                {
+                    job = CreateJobObject(IntPtr.Zero, null);
+                    var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+                    info.BasicLimitInformation.LimitFlags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                    int len = Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
+                    IntPtr ptr = Marshal.AllocHGlobal(len);
+                    try
+                    {
+                        Marshal.StructureToPtr(info, ptr, false);
+                        SetInformationJobObject(job, 9 /* JobObjectExtendedLimitInformation */, ptr, (uint)len);
+                    }
+                    finally { Marshal.FreeHGlobal(ptr); }
+                }
+                AssignProcessToJobObject(job, p.Handle);
+            }
+            catch (Exception e) { Log.W("job object: " + e.Message); }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct JOBOBJECT_BASIC_LIMIT_INFORMATION
+        {
+            public long PerProcessUserTimeLimit;
+            public long PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public UIntPtr MinimumWorkingSetSize;
+            public UIntPtr MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public UIntPtr Affinity;
+            public uint PriorityClass;
+            public uint SchedulingClass;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct IO_COUNTERS
+        {
+            public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount, ReadTransferCount, WriteTransferCount, OtherTransferCount;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        {
+            public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
+            public IO_COUNTERS IoInfo;
+            public UIntPtr ProcessMemoryLimit;
+            public UIntPtr JobMemoryLimit;
+            public UIntPtr PeakProcessMemoryUsed;
+            public UIntPtr PeakJobMemoryUsed;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr CreateJobObject(IntPtr attrs, string name);
+
+        [DllImport("kernel32.dll")]
+        static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint length);
+
+        [DllImport("kernel32.dll")]
+        static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+        [DllImport("kernel32.dll")]
+        static extern bool CloseHandle(IntPtr handle);
+    }
+
+    /// <summary>
+    /// Sunshine's local web API on https://127.0.0.1:(base+1), with basic auth. Used for one thing: typing the Moonlight pairing PIN
+    /// for the player. Newer Sunshine lists waiting pairings (GET /api/pin) and takes {"pairing_id","pin","name"}; older builds take
+    /// {"pin","name"}. POSTs carry the CSRF token from /api/csrf-token.
+    /// </summary>
+    public sealed class SunshineApi : IDisposable
+    {
+        readonly HttpClient http;
+        readonly string baseUrl;
+        string csrf;
+
+        static SunshineApi() { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; }
+
+        public SunshineApi(int basePort, string user, string pass)
+        {
+            baseUrl = "https://127.0.0.1:" + (basePort + 1);
+            var h = new HttpClientHandler
+            {
+                // Sunshine's own self-signed certificate, on this PC only
+                ServerCertificateCustomValidationCallback = (req, cert, chain, errors) => req.RequestUri.Host == "127.0.0.1",
+                UseProxy = false,
+            };
+            http = new HttpClient(h) { Timeout = TimeSpan.FromSeconds(30) };
+            http.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(user + ":" + pass)));
+        }
+
+        async Task<Dictionary<string, object>> Get(string path)
+        {
+            using (var r = await http.GetAsync(baseUrl + path).ConfigureAwait(false))
+            {
+                if (r.StatusCode == HttpStatusCode.Unauthorized) throw new UnauthorizedAccessException("Sunshine refused DS-XIV's login");
+                return Json.Obj(await r.Content.ReadAsStringAsync().ConfigureAwait(false)) ?? new Dictionary<string, object>();
+            }
+        }
+
+        async Task<Dictionary<string, object>> Post(string path, object body)
+        {
+            if (csrf == null)
+            {
+                try { csrf = (await Get("/api/csrf-token").ConfigureAwait(false)).Str("csrf_token"); }
+                catch (Exception) { csrf = null; }
+            }
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, baseUrl + path)
+                {
+                    Content = new StringContent(Json.Write(body), Encoding.UTF8, "application/json"),
+                };
+                if (csrf != null) req.Headers.TryAddWithoutValidation("X-CSRF-Token", csrf);
+                using (var r = await http.SendAsync(req).ConfigureAwait(false))
+                {
+                    var text = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    if (r.StatusCode == HttpStatusCode.Unauthorized) throw new UnauthorizedAccessException("Sunshine refused DS-XIV's login");
+                    var o = Json.Obj(text) ?? new Dictionary<string, object> { ["_status"] = (int)r.StatusCode, ["_body"] = text };
+                    if (attempt == 0 && (o.Str("error") ?? "").IndexOf("CSRF", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        csrf = (await Get("/api/csrf-token").ConfigureAwait(false)).Str("csrf_token");
+                        continue;
+                    }
+                    return o;
+                }
+            }
+            return new Dictionary<string, object>();
+        }
+
+        public async Task<bool> Alive()
+        {
+            try { await Get("/api/clients/list").ConfigureAwait(false); return true; }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>
+        /// Types the PIN the device shows into Sunshine. The device starts its pairing handshake at the same time; this waits (up to
+        /// [seconds]) for that handshake to show up in Sunshine, then submits. True when Sunshine accepted it.
+        /// </summary>
+        public async Task<bool> SubmitPin(string pin, string deviceName, int seconds = 30)
+        {
+            var until = DateTime.UtcNow.AddSeconds(seconds);
+            while (DateTime.UtcNow < until)
+            {
+                string pairingId = null;
+                bool listsPairings = false;
+                try
+                {
+                    var o = await Get("/api/pin").ConfigureAwait(false);
+                    if (o.TryGetValue("pairings", out var arr) && arr is object[] items)
+                    {
+                        listsPairings = true;
+                        var first = items.OfType<Dictionary<string, object>>().FirstOrDefault();
+                        pairingId = first.Str("id");
+                    }
+                }
+                catch (UnauthorizedAccessException) { throw; }
+                catch (Exception) { /* older Sunshine: no GET /api/pin */ }
+
+                if (!listsPairings || pairingId != null)
+                {
+                    var body = new Dictionary<string, object> { ["pin"] = pin, ["name"] = deviceName };
+                    if (pairingId != null) body["pairing_id"] = pairingId;
+                    try
+                    {
+                        var res = await Post("/api/pin", body).ConfigureAwait(false);
+                        if (res.Bool("status")) return true;
+                        Log.W("sunshine pin: " + Json.Write(res));
+                    }
+                    catch (TaskCanceledException) { /* Sunshine doesn't answer a wrong PIN */ }
+                    if (!listsPairings) await Task.Delay(1500).ConfigureAwait(false);
+                    else return false;
+                }
+                else
+                {
+                    await Task.Delay(500).ConfigureAwait(false);
+                }
+            }
+            return false;
+        }
+
+        public void Dispose() => http.Dispose();
+    }
+}

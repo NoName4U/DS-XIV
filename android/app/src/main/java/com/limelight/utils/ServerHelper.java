@@ -1,5 +1,9 @@
 package com.limelight.utils;
 
+import android.os.Build;
+import android.app.ActivityOptions;
+import com.limelight.LimeLog;
+import com.limelight.dsxiv.DisplaySwap;
 import android.app.Activity;
 import android.content.Intent;
 import android.widget.Toast;
@@ -80,7 +84,22 @@ public class ServerHelper {
             Toast.makeText(parent, parent.getResources().getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
             return;
         }
-        parent.startActivity(createStartIntent(parent, app, computer, managerBinder));
+        Intent intent = createStartIntent(parent, app, computer, managerBinder);
+
+        // DS-XIV: open the stream on the screen it belongs on ("Game on the second screen")
+        int display = DisplaySwap.targetDisplay(parent);
+        if (display >= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ActivityOptions options = ActivityOptions.makeBasic();
+            options.setLaunchDisplayId(display);
+            try {
+                parent.startActivity(intent, options.toBundle());
+                return;
+            } catch (RuntimeException e) {
+                LimeLog.warning("Couldn't start the stream on display " + display + ": " + e);
+            }
+        }
+        parent.startActivity(intent);
     }
 
     public static void doNetworkTest(final Activity parent) {

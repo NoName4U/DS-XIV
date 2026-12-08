@@ -1,0 +1,288 @@
+package com.limelight.dsxiv;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Build;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The link to DS-XIV Desktop on the PC (its API on port 11438): pairing with the 6-digit code, the Moonlight PIN, the
+ * one-time password, and telling it when a stream starts and ends. Every call blocks: run them off the main thread.
+ */
+public final class DesktopLink {
+    public static final int BRIDGE_PORT = 11438;
+    public static final int DISCOVERY_PORT = 11439;
+    private static final String PREFS = "dsxiv_desktop";
+    private static final int TIMEOUT_MS = 6000;
+
+    private final SharedPreferences prefs;
+
+    public DesktopLink(Context context) {
+        prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    // ---- what's saved after pairing ----
+
+    public boolean isPaired() {
+        return !token().isEmpty();
+    }
+
+    public String token() {
+        return prefs.getString("token", "");
+    }
+
+    public String pcName() {
+        return prefs.getString("pcName", "");
+    }
+
+    public String lanAddress() {
+        return prefs.getString("lan", "");
+    }
+
+    public int sunshinePort() {
+        return prefs.getInt("sunshinePort", 0);
+    }
+
+    public void forget() {
+        prefs.edit().clear().apply();
+    }
+
+    void save(String token, JSONObject info, String reachedAt) {
+        SharedPreferences.Editor e = prefs.edit();
+        if (token != null) {
+            e.putString("token", token);
+        }
+        e.putString("pcName", info.optString("pcName", ""));
+        JSONObject sunshine = info.optJSONObject("sunshine");
+        if (sunshine != null) {
+            e.putInt("sunshinePort", sunshine.optInt("port", 0));
+        }
+        if (reachedAt != null) {
+            e.putString("lan", reachedAt);
+        }
+        e.apply();
+    }
+
+    public static String deviceName() {
+        String model = Build.MODEL == null ? "Android" : Build.MODEL;
+        return model.length() > 40 ? model.substring(0, 40) : model;
+    }
+
+    // ---- finding the PC on the home network ----
+
+    public static final class Found {
+        public final String address;
+        public final String pcName;
+
+        Found(String address, String pcName) {
+            this.address = address;
+            this.pcName = pcName;
+        }
+    }
+
+    /** Broadcasts to the home network and collects every DS-XIV Desktop that answers within ~1.5 s. */
+    public static List<Found> discover() {
+        List<Found> found = new ArrayList<>();
+        DatagramSocket socket = null;
+        try {
+            socket = new DatagramSocket();
+            socket.setBroadcast(true);
+            socket.setSoTimeout(300);
+            byte[] ask = "DSXIV-DISCOVER".getBytes(StandardCharsets.US_ASCII);
+            InetAddress broadcast = InetAddress.getByName("255.255.255.255");
+            for (int i = 0; i < 2; i++) {
+                socket.send(new DatagramPacket(ask, ask.length, broadcast, DISCOVERY_PORT));
+            }
+            long until = System.currentTimeMillis() + 1500;
+            byte[] buf = new byte[2048];
+            while (System.currentTimeMillis() < until) {
+                DatagramPacket p = new DatagramPacket(buf, buf.length);
+                try {
+                    socket.receive(p);
+                } catch (SocketTimeoutException e) {
+                    continue;
+                }
+                String addr = p.getAddress().getHostAddress();
+                boolean dup = false;
+                for (Found f : found) {
+                    dup |= f.address.equals(addr);
+                }
+                if (dup) {
+                    continue;
+                }
+                try {
+                    JSONObject o = new JSONObject(new String(p.getData(), 0, p.getLength(), StandardCharsets.UTF_8));
+                    if ("dsxiv-desktop".equals(o.optString("app"))) {
+                        found.add(new Found(addr, o.optString("pcName", addr)));
+                    }
+                } catch (JSONException ignored) {
+                    // not ours
+                }
+            }
+        } catch (IOException ignored) {
+            // no network
+        } finally {
+            if (socket != null) {
+                socket.close();
+            }
+        }
+        return found;
+    }
+
+    // ---- the API ----
+
+    public static class LinkException extends Exception {
+        public LinkException(String message) {
+            super(message);
+        }
+    }
+
+    /** Pairs with the code DS-XIV Desktop shows; saves the token and the PC's details. Returns the PC's info. */
+    public JSONObject pair(String host, String code) throws LinkException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("code", code);
+            body.put("name", deviceName());
+        } catch (JSONException ignored) {
+        }
+        JSONObject info = call(host, "/api/pair", body, false, TIMEOUT_MS);
+        String token = info.optString("token", "");
+        if (token.isEmpty()) {
+            throw new LinkException("DS-XIV Desktop didn't send a token.");
+        }
+        save(token, info, host);
+        return info;
+    }
+
+    public JSONObject info(String host) throws LinkException {
+        JSONObject info = call(host, "/api/info", null, true, TIMEOUT_MS);
+        save(null, info, null);
+        return info;
+    }
+
+    /** Has DS-XIV Desktop type the Moonlight pairing PIN into Sunshine (waits up to ~35 s for the handshake). */
+    public void moonlightPin(String host, String pin) throws LinkException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("pin", pin);
+            body.put("name", deviceName());
+        } catch (JSONException ignored) {
+        }
+        call(host, "/api/moonlight-pin", body, true, 40000);
+    }
+
+    public void sendOtp(String host, String otp) throws LinkException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("otp", otp);
+        } catch (JSONException ignored) {
+        }
+        call(host, "/api/otp", body, true, 10000);
+    }
+
+    public void session(String host, boolean started) throws LinkException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("state", started ? "start" : "end");
+        } catch (JSONException ignored) {
+        }
+        call(host, "/api/session", body, true, 4000);
+    }
+
+    private JSONObject call(String host, String path, JSONObject body, boolean auth, int timeoutMs) throws LinkException {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL("http://" + CompanionConfig.formatHost(host) + ":" + BRIDGE_PORT + path);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(Math.min(timeoutMs, TIMEOUT_MS));
+            conn.setReadTimeout(timeoutMs);
+            conn.setUseCaches(false);
+            if (auth) {
+                conn.setRequestProperty("X-DSXIV-Token", token());
+            }
+            if (body != null) {
+                byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
+                conn.setDoOutput(true);
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json");
+                conn.setFixedLengthStreamingMode(data.length);
+                OutputStream out = conn.getOutputStream();
+                out.write(data);
+                out.close();
+            }
+            int status = conn.getResponseCode();
+            InputStream in = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            String text = in == null ? "" : readAll(in);
+            JSONObject o;
+            try {
+                o = new JSONObject(text);
+            } catch (JSONException e) {
+                o = new JSONObject();
+            }
+            if (status >= 400 || !o.optBoolean("ok", false)) {
+                String err = o.optString("error", "");
+                throw new LinkException(err.isEmpty() ? "DS-XIV Desktop answered " + status + "." : err);
+            }
+            return o;
+        } catch (IOException e) {
+            throw new LinkException("Couldn't reach DS-XIV Desktop at " + host + ". Is it running on the PC?");
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+        }
+        in.close();
+        return out.toString("UTF-8");
+    }
+
+    /** The LAN addresses in a pairing answer, first the one we reached it on. */
+    static List<String> lanAddresses(JSONObject info, String reachedAt) {
+        List<String> res = new ArrayList<>();
+        if (reachedAt != null) {
+            res.add(reachedAt);
+        }
+        JSONObject a = info.optJSONObject("addresses");
+        JSONArray lan = a == null ? null : a.optJSONArray("lan");
+        if (lan != null) {
+            for (int i = 0; i < lan.length(); i++) {
+                String s = lan.optString(i, "");
+                if (!s.isEmpty() && !res.contains(s)) {
+                    res.add(s);
+                }
+            }
+        }
+        return res;
+    }
+
+    static String publicAddress(JSONObject info) {
+        JSONObject a = info.optJSONObject("addresses");
+        String p = a == null ? "" : a.optString("public", "");
+        return "null".equals(p) ? "" : p;
+    }
+}

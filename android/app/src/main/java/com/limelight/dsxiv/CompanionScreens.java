@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -34,6 +35,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
     private final DisplayManager displayManager;
     private final CompanionConfig config;
     private final String url;
+    private final String streamHost;
 
     private CompanionPresentation presentation;
     private TextView panelButton;
@@ -48,6 +50,39 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
         this.displayManager = (DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
         this.config = CompanionConfig.read(game);
         this.url = config.urlFor(streamHost);
+        this.streamHost = streamHost;
+    }
+
+    private CompanionView.Actions actions(final boolean twoScreens) {
+        return new CompanionView.Actions() {
+            @Override
+            public Runnable swap() {
+                if (!twoScreens || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    return null;
+                }
+                return new Runnable() {
+                    @Override
+                    public void run() {
+                        DisplaySwap.swap(game);
+                    }
+                };
+            }
+
+            @Override
+            public boolean canSendOtp() {
+                return new DesktopLink(game).isPaired();
+            }
+
+            @Override
+            public String sendOtp(String otp) {
+                try {
+                    new DesktopLink(game).sendOtp(streamHost, otp);
+                    return null;
+                } catch (DesktopLink.LinkException e) {
+                    return e.getMessage();
+                }
+            }
+        };
     }
 
     public void start() {
@@ -117,7 +152,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
         }
         dismissPresentation();
         try {
-            presentation = new CompanionPresentation(game, display, url);
+            presentation = new CompanionPresentation(game, display, url, actions(true));
             presentation.show();
             Log.i(TAG, "Companion on display " + display.getDisplayId() + " (" + display.getName() + ")");
         } catch (WindowManager.BadTokenException e) { // includes InvalidDisplayException
@@ -182,7 +217,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
                         streamView.requestFocus(); // keys go back to the stream
                     }
                 }
-            });
+            }, actions(false));
             panel.addView(panelView, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             int width = (int) (content.getWidth() * PANEL_WIDTH);

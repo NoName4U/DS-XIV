@@ -1,0 +1,332 @@
+package com.limelight.dsxiv;
+
+import android.app.Activity;
+import android.app.Service;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.os.IBinder;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.limelight.binding.PlatformBinding;
+import com.limelight.computers.ComputerManagerService;
+import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.NvHTTP;
+import com.limelight.nvstream.http.PairingManager;
+
+import org.json.JSONObject;
+
+import java.util.List;
+
+/**
+ * Pairs with DS-XIV Desktop in one go: finds the PC on the home network, sends the 6-digit code DS-XIV Desktop shows, adds the
+ * PC's streaming server to the app, and runs the stream pairing (DS-XIV Desktop types its PIN into Sunshine, so nobody has to).
+ */
+public class DesktopPairActivity extends Activity {
+    private ComputerManagerService.ComputerManagerBinder managerBinder;
+    private RadioGroup foundGroup;
+    private TextView searchStatus;
+    private EditText addressField;
+    private EditText codeField;
+    private Button pairButton;
+    private TextView status;
+    private boolean busy;
+
+    private final ServiceConnection serviceConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            managerBinder = (ComputerManagerService.ComputerManagerBinder) binder;
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            managerBinder = null;
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setTitle("Pair with DS-XIV Desktop");
+        float d = getResources().getDisplayMetrics().density;
+        int pad = (int) (18 * d);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(pad, pad, pad, pad);
+
+        col.addView(text("Pair with DS-XIV Desktop", 22, true));
+        col.addView(text("On the PC, open DS-XIV Desktop (it runs in the tray). It shows a 6-digit code. "
+                + "Pair while the handheld is on the same Wi-Fi as the PC; after that it also works away from home.", 15, false));
+
+        col.addView(text("Your PC", 17, true));
+        searchStatus = text("Looking for DS-XIV Desktop on this network...", 14, false);
+        col.addView(searchStatus);
+        foundGroup = new RadioGroup(this);
+        col.addView(foundGroup);
+        Button search = new Button(this);
+        search.setText("Search again");
+        search.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                search();
+            }
+        });
+        col.addView(search, wrap());
+        addressField = new EditText(this);
+        addressField.setHint("Or type the PC's address (shown in DS-XIV Desktop)");
+        addressField.setSingleLine(true);
+        addressField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        col.addView(addressField);
+
+        col.addView(text("Code", 17, true));
+        codeField = new EditText(this);
+        codeField.setHint("123456");
+        codeField.setInputType(InputType.TYPE_CLASS_NUMBER);
+        codeField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
+        codeField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        codeField.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.addView(codeField);
+
+        pairButton = new Button(this);
+        pairButton.setText("Pair");
+        pairButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pair();
+            }
+        });
+        col.addView(pairButton);
+
+        status = text("", 15, false);
+        col.addView(status);
+
+        DesktopLink link = new DesktopLink(this);
+        if (link.isPaired()) {
+            col.addView(text("Currently paired with " + (link.pcName().isEmpty() ? "a PC" : link.pcName())
+                    + ". Pairing again replaces it.", 14, false));
+            Button forget = new Button(this);
+            forget.setText("Unpair DS-XIV Desktop");
+            forget.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    new DesktopLink(DesktopPairActivity.this).forget();
+                    status.setText("Unpaired. The PC stays in the app's list; long-press it there to remove it.");
+                }
+            });
+            col.addView(forget, wrap());
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(col);
+        setContentView(scroll);
+
+        bindService(new Intent(this, ComputerManagerService.class), serviceConnection, Service.BIND_AUTO_CREATE);
+        search();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        unbindService(serviceConnection);
+    }
+
+    private TextView text(String s, int sp, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        if (bold) {
+            t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+            t.setPadding(0, (int) (14 * getResources().getDisplayMetrics().density), 0, 0);
+        }
+        return t;
+    }
+
+    private static LinearLayout.LayoutParams wrap() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private void search() {
+        searchStatus.setText("Looking for DS-XIV Desktop on this network...");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final List<DesktopLink.Found> found = DesktopLink.discover();
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) {
+                            return;
+                        }
+                        foundGroup.removeAllViews();
+                        for (DesktopLink.Found f : found) {
+                            RadioButton r = new RadioButton(DesktopPairActivity.this);
+                            r.setText(f.pcName + "  (" + f.address + ")");
+                            r.setTag(f.address);
+                            foundGroup.addView(r);
+                        }
+                        if (found.size() == 1) {
+                            ((RadioButton) foundGroup.getChildAt(0)).setChecked(true);
+                        }
+                        searchStatus.setText(found.isEmpty()
+                                ? "Didn't find it. Check DS-XIV Desktop is running and the handheld is on the same Wi-Fi, or type the address below."
+                                : "Found:");
+                    }
+                });
+            }
+        }, "DSXIV-discover").start();
+    }
+
+    private String chosenHost() {
+        String typed = addressField.getText().toString().trim();
+        if (!typed.isEmpty()) {
+            return typed;
+        }
+        int id = foundGroup.getCheckedRadioButtonId();
+        View v = id == -1 ? null : foundGroup.findViewById(id);
+        return v == null ? null : (String) v.getTag();
+    }
+
+    private void say(final String s) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                status.setText(s);
+            }
+        });
+    }
+
+    private void pair() {
+        if (busy) {
+            return;
+        }
+        final String host = chosenHost();
+        final String code = codeField.getText().toString().replaceAll("[^0-9]", "");
+        if (host == null) {
+            status.setText("Pick your PC above, or type its address.");
+            return;
+        }
+        if (code.length() != 6) {
+            status.setText("The code is the 6 digits DS-XIV Desktop shows.");
+            return;
+        }
+        if (managerBinder == null) {
+            status.setText("Still starting, try again in a second.");
+            return;
+        }
+        busy = true;
+        pairButton.setEnabled(false);
+        status.setText("Pairing...");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String result;
+                boolean ok = false;
+                try {
+                    result = doPair(host, code);
+                    ok = true;
+                } catch (Exception e) {
+                    result = e.getMessage() == null ? e.toString() : e.getMessage();
+                }
+                final String message = result;
+                final boolean success = ok;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        busy = false;
+                        pairButton.setEnabled(true);
+                        status.setTextColor(success ? Color.rgb(40, 150, 70) : Color.rgb(200, 60, 50));
+                        status.setText(message);
+                        if (success) {
+                            pairButton.setText("Done");
+                            pairButton.setOnClickListener(new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    finish();
+                                }
+                            });
+                        }
+                    }
+                });
+            }
+        }, "DSXIV-pair").start();
+    }
+
+    /** The whole pairing, off the main thread. Returns the success message; throws with a readable message. */
+    private String doPair(final String host, String code) throws Exception {
+        final DesktopLink link = new DesktopLink(this);
+
+        say("Pairing with DS-XIV Desktop...");
+        JSONObject info = link.pair(host, code);
+        JSONObject sunshine = info.optJSONObject("sunshine");
+        int port = sunshine == null ? 0 : sunshine.optInt("port", 0);
+        if (port <= 0 || sunshine == null || !sunshine.optBoolean("running", false)) {
+            throw new Exception("Paired with DS-XIV Desktop, but its streaming server isn't running. "
+                    + "Check the Status section in DS-XIV Desktop, then pair again.");
+        }
+
+        say("Adding the PC...");
+        ComputerDetails details = new ComputerDetails();
+        details.manualAddress = new ComputerDetails.AddressTuple(host, port);
+        String pub = DesktopLink.publicAddress(info);
+        if (!pub.isEmpty()) {
+            details.remoteAddress = new ComputerDetails.AddressTuple(pub, port);
+        }
+        if (!managerBinder.addComputerBlocking(details)) {
+            throw new Exception("DS-XIV Desktop answered, but the PC's streaming server (port " + port + ") didn't. "
+                    + "If Windows asked about the firewall for sunshine.exe, allow it on private networks, then pair again.");
+        }
+
+        if (details.pairState != PairingManager.PairState.PAIRED) {
+            say("Pairing the stream (DS-XIV Desktop types the PIN for you)...");
+            NvHTTP http = new NvHTTP(new ComputerDetails.AddressTuple(host, port), details.httpsPort,
+                    managerBinder.getUniqueId(), details.serverCert, PlatformBinding.getCryptoProvider(this));
+            final String pin = PairingManager.generatePinString();
+            final String[] pinError = new String[1];
+            Thread pinThread = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        link.moonlightPin(host, pin);
+                    } catch (DesktopLink.LinkException e) {
+                        pinError[0] = e.getMessage();
+                    }
+                }
+            }, "DSXIV-pin");
+            pinThread.start();
+            PairingManager pm = http.getPairingManager();
+            PairingManager.PairState state = pm.pair(http.getServerInfo(true), pin);
+            pinThread.join(45000);
+            if (state != PairingManager.PairState.PAIRED) {
+                throw new Exception("The stream pairing didn't finish (" + state + ")"
+                        + (pinError[0] != null ? ": " + pinError[0] : ".") + " Try again.");
+            }
+            ComputerDetails saved = managerBinder.getComputer(details.uuid);
+            if (saved != null) {
+                saved.serverCert = pm.getPairedCert();
+            }
+            managerBinder.invalidateStateForComputer(details.uuid);
+        }
+
+        String pc = link.pcName().isEmpty() ? "your PC" : link.pcName();
+        String driver = info.optString("padDriver", "");
+        return "Paired with " + pc + ". Go back and tap it to play."
+                + ("missing".equals(driver)
+                ? "\n\nNote: the PC is missing the ViGEmBus driver, so the controller won't work in game yet. DS-XIV Desktop has a link to it."
+                : "");
+    }
+}

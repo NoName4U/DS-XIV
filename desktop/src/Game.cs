@@ -1,0 +1,215 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace DsxivDesktop
+{
+    /// <summary>Starts and stops FFXIV, and passes one-time passwords to XIVLauncher.</summary>
+    public sealed class Game
+    {
+        /// <summary>the game's own process, whichever launcher started it</summary>
+        const string ProcessName = "ffxiv_dx11";
+        /// <summary>XIVLauncher's "XL Authenticator app/OTP macro support" listens here, on this PC only</summary>
+        const string OtpUrl = "http://127.0.0.1:4646/ffxivlauncher/";
+
+        readonly Func<Settings> settings;
+        readonly object gate = new object();
+        Timer closeTimer;
+        DateTime lastLaunch = DateTime.MinValue;
+        bool streaming;
+
+        public event Action Changed;
+        public string Status { get; private set; } = "";
+
+        public Game(Func<Settings> settings) { this.settings = settings; }
+
+        public static bool Running
+        {
+            get
+            {
+                try
+                {
+                    var ps = Process.GetProcessesByName(ProcessName);
+                    foreach (var p in ps) p.Dispose();
+                    return ps.Length > 0;
+                }
+                catch (Exception) { return false; }
+            }
+        }
+
+        void Say(string s)
+        {
+            Status = s;
+            Log.I("game: " + s);
+            try { Changed?.Invoke(); } catch (Exception) { }
+        }
+
+        /// <summary>Starts FFXIV the player's way, unless it already runs (or was just started and is still loading).</summary>
+        public string Launch()
+        {
+            var s = settings();
+            if (Running) { Say("already running"); return "already running"; }
+            lock (gate)
+            {
+                if ((DateTime.UtcNow - lastLaunch).TotalSeconds < 90)
+                {
+                    return "starting";
+                }
+                lastLaunch = DateTime.UtcNow;
+            }
+            try
+            {
+                switch (s.LaunchMethod)
+                {
+                    case Settings.LaunchNone:
+                        Say("not started (launch method: none)");
+                        return "off";
+                    case Settings.LaunchXivLauncher:
+                        return StartExe(s.XivLauncherPath, "XIVLauncher");
+                    case Settings.LaunchOfficial:
+                        return StartExe(s.OfficialLauncherPath, "the official launcher");
+                    default:
+                        Process.Start(new ProcessStartInfo(Settings.SteamUri) { UseShellExecute = true })?.Dispose();
+                        Say("started through Steam");
+                        return "started";
+                }
+            }
+            catch (Exception e)
+            {
+                lock (gate) lastLaunch = DateTime.MinValue;
+                Say("couldn't start: " + e.Message);
+                return "error: " + e.Message;
+            }
+        }
+
+        string StartExe(string path, string what)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                lock (gate) lastLaunch = DateTime.MinValue;
+                Say(what + " not found at " + path);
+                return "error: " + what + " not found";
+            }
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) })?.Dispose();
+            Say("started with " + what);
+            return "started";
+        }
+
+        /// <summary>Asks FFXIV to close (like the window's X), then ends it if it hasn't closed after 15 seconds.</summary>
+        public void Close()
+        {
+            Task.Run(() =>
+            {
+                try
+                {
+                    foreach (var p in Process.GetProcessesByName(ProcessName))
+                    {
+                        using (p)
+                        {
+                            try
+                            {
+                                p.CloseMainWindow();
+                                if (!p.WaitForExit(15000)) p.Kill();
+                            }
+                            catch (Exception) { }
+                        }
+                    }
+                    Say("closed");
+                }
+                catch (Exception e) { Say("couldn't close: " + e.Message); }
+            });
+        }
+
+        // ---- streams: close the game a while after the last one ends ----
+
+        DateTime streamEndedUtc;
+
+        public void StreamStarted()
+        {
+            lock (gate)
+            {
+                streaming = true;
+                closeTimer?.Dispose();
+                closeTimer = null;
+            }
+            Say("streaming");
+        }
+
+        public void StreamEnded()
+        {
+            int minutes = settings().CloseAfterMinutes;
+            lock (gate)
+            {
+                // Sunshine and the handheld both report the end; the first one starts the countdown
+                if (!streaming && closeTimer != null) return;
+                streaming = false;
+                streamEndedUtc = DateTime.UtcNow;
+                closeTimer?.Dispose();
+                closeTimer = null;
+                if (minutes > 0)
+                    closeTimer = new Timer(_ => CloseIfIdle(), null, TimeSpan.FromMinutes(minutes), Timeout.InfiniteTimeSpan);
+            }
+            Say(minutes > 0 ? "stream ended; FFXIV closes in " + minutes + " min unless a stream starts again" : "stream ended");
+        }
+
+        void CloseIfIdle()
+        {
+            lock (gate)
+            {
+                if (streaming) return;
+            }
+            if (!Running) return;
+            // someone is playing at the PC itself: leave the game alone
+            if (LastInputUtc() > streamEndedUtc.AddSeconds(5))
+            {
+                Say("stream ended, but the PC is in use: FFXIV stays open");
+                return;
+            }
+            Say("closing FFXIV (no stream since " + settings().CloseAfterMinutes + " min)");
+            Close();
+        }
+
+        // ---- one-time password ----
+
+        public async Task<string> SendOtp(string otp)
+        {
+            otp = new string((otp ?? "").Where(char.IsDigit).ToArray());
+            if (otp.Length != 6) return "The one-time password is 6 digits.";
+            try
+            {
+                using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) })
+                using (var r = await http.GetAsync(OtpUrl + otp).ConfigureAwait(false))
+                {
+                    if (r.IsSuccessStatusCode) { Say("one-time password sent to XIVLauncher"); return null; }
+                    return "XIVLauncher answered " + (int)r.StatusCode + ".";
+                }
+            }
+            catch (Exception)
+            {
+                return "XIVLauncher isn't waiting for a one-time password. In XIVLauncher's settings, turn on "
+                     + "\"Enable XL Authenticator app/OTP macro support\", and send it while XIVLauncher asks for it.";
+            }
+        }
+
+        // ---- the PC's own keyboard/mouse ----
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+
+        [DllImport("user32.dll")]
+        static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+
+        static DateTime LastInputUtc()
+        {
+            var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)) };
+            if (!GetLastInputInfo(ref info)) return DateTime.MinValue;
+            uint idleMs = unchecked((uint)Environment.TickCount - info.dwTime);
+            return DateTime.UtcNow - TimeSpan.FromMilliseconds(idleMs);
+        }
+    }
+}

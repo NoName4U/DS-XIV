@@ -1,0 +1,5 @@
+# desktop build output
+desktop/bin/
+desktop/obj/
+build/
+out/
