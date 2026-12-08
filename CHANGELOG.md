@@ -2,6 +2,11 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.5.3] - 2026-12-08
+
+### Changed
+- **The monitor-switching screen says how long it takes:** "usually about 20 s" the first time (what it took in testing), then how long the last switch took on this device.
+
 ## [0.5.2] - 2026-12-08
 
 ### Switching monitors: faster, and you can see it working

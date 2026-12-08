@@ -45,10 +45,14 @@ public class MonitorSwitchActivity extends Activity {
     private String host, id, name;
     private long since;
 
+    private static final String PREFS = "dsxiv_ui";
+    private static final String KEY_LAST = "monitorSwitchSeconds";
+    private String usual;
+
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
-            timer.setText(((SystemClock.elapsedRealtime() - started) / 1000) + " s");
+            timer.setText(((SystemClock.elapsedRealtime() - started) / 1000) + " s" + usual);
             main.postDelayed(this, 1000);
         }
     };
@@ -62,6 +66,9 @@ public class MonitorSwitchActivity extends Activity {
         id = getIntent().getStringExtra(EXTRA_ID);
         name = getIntent().getStringExtra(EXTRA_NAME);
         since = getIntent().getLongExtra(EXTRA_SINCE, SystemClock.elapsedRealtime());
+        // how long it takes: the last switch on this device, else what it took in testing (about 20 s)
+        int last = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_LAST, 0);
+        usual = last > 0 ? "   (last time: " + last + " s)" : "   (usually about 20 s)";
         buildUi();
         started = SystemClock.elapsedRealtime();
         main.post(tick);
@@ -213,6 +220,10 @@ public class MonitorSwitchActivity extends Activity {
     }
 
     private void openStream() {
+        int took = (int) ((SystemClock.elapsedRealtime() - started) / 1000);
+        if (took > 3) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_LAST, took).apply();
+        }
         if (stream == null || isFinishing()) {
             finish();
             return;
