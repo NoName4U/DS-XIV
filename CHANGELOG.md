@@ -2,6 +2,15 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.5.1] - 2026-12-08
+
+### Fixed
+- **Switching the monitor during a stream left you without a stream until DS-XIV was closed completely.** The PC restarted its stream server while the old stream was still closing, which left that closing stuck on the handheld, and DS-XIV starts no new stream until the old one has closed. Now:
+  - the app waits until the old stream has fully closed before asking the PC to switch;
+  - DS-XIV Desktop also waits for the app to report the stream's end before restarting its stream server;
+  - DS-XIV Desktop answers once the stream server says it's ready (not just when its port opens), and the app then reconnects by itself;
+  - if the old stream still doesn't close within 15 seconds, the app says to close and reopen DS-XIV instead of leaving you waiting.
+
 ## [0.5.0] - 2026-12-08
 
 ### Pick the PC monitor from the handheld

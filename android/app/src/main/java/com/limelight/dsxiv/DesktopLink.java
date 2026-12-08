@@ -240,7 +240,7 @@ public final class DesktopLink {
             body.put("id", id == null ? "" : id);
         } catch (JSONException ignored) {
         }
-        return call(host, "/api/display", body, true, 40000);
+        return call(host, "/api/display", body, true, 60000);
     }
 
     /** The FFXIV app's name in DS-XIV Desktop's Sunshine: starting it also starts the game. */

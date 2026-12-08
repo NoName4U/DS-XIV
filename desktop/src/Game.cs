@@ -29,6 +29,9 @@ namespace DsxivDesktop
         static readonly TimeSpan BeatTimeout = TimeSpan.FromMinutes(3);
 
         public event Action Changed;
+
+        /// <summary>a stream is on (the app said it started and hasn't said it ended)</summary>
+        public bool Streaming { get { lock (gate) return streaming; } }
         public string Status { get; private set; } = "";
 
         public Game(Func<Settings> settings) { this.settings = settings; }

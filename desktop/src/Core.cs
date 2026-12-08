@@ -377,19 +377,45 @@ namespace DsxivDesktop
                 Settings.StreamDisplay = id;
                 Log.I("stream monitor (from the app): " + (id == "" ? "main" : id));
                 Settings.Save();
+
+                // Restarting Sunshine under a stream that is still closing can hang the app's side of it
+                // (2026-12-08): wait (a little) for the app to say the stream ended, then a moment for Sunshine to let go.
+                var endBy = DateTime.UtcNow.AddSeconds(8);
+                while (Game.Streaming && DateTime.UtcNow < endBy) await Task.Delay(250).ConfigureAwait(false);
+                await Task.Delay(1000).ConfigureAwait(false);
+
                 Sunshine.Stop();
                 Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
+                // a fresh log, so "ready" below is this start's and the monitor list is the new one
+                try { File.Delete(Files.LogFile); } catch (Exception e) { Log.W("sunshine log: " + e.Message); }
                 Sunshine.Start();
                 Raise();
-                var until = DateTime.UtcNow.AddSeconds(25);
-                while (DateTime.UtcNow < until)
-                {
-                    await Task.Delay(500).ConfigureAwait(false);
-                    if (PortOpen(SunshinePort)) { await Task.Delay(1500).ConfigureAwait(false); break; }
-                }
+                bool ready = await WaitForSunshineReady(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+                Log.I("stream server " + (ready ? "ready" : "not ready after 30 s") + " after the monitor switch");
+                await Task.Delay(1000).ConfigureAwait(false);
                 return true;
             }
             finally { displaySwitch.Release(); }
+        }
+
+        /// <summary>Sunshine is up when its log says its servers started (the way DS Forever Desktop checks) and its port answers.</summary>
+        async Task<bool> WaitForSunshineReady(TimeSpan max)
+        {
+            var until = DateTime.UtcNow + max;
+            while (DateTime.UtcNow < until)
+            {
+                await Task.Delay(500).ConfigureAwait(false);
+                if (!PortOpen(SunshinePort)) continue;
+                try
+                {
+                    string log;
+                    using (var fs = new FileStream(Files.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var r = new StreamReader(fs)) log = r.ReadToEnd();
+                    if (log.Contains("Configuration UI available") || log.Contains("Registered Sunshine mDNS")) return true;
+                }
+                catch (Exception) { }
+            }
+            return PortOpen(SunshinePort);
         }
 
         static bool PortOpen(int port)

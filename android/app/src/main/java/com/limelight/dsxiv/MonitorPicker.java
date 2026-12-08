@@ -134,31 +134,46 @@ public final class MonitorPicker {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         final Bundle opts = launchOn(game);
         final DesktopLink link = new DesktopLink(game);
+        final long since = android.os.SystemClock.elapsedRealtime();
         Toast.makeText(app, "Switching the stream to " + name + "...", Toast.LENGTH_LONG).show();
         game.finish();
         new Thread(new Runnable() {
             @Override
             public void run() {
+                // 1. the old stream must be fully shut down before the PC restarts its stream server
+                boolean stopped = com.limelight.Game.dsxivWaitForStreamStopped(since, 15000);
                 String err = null;
-                try {
-                    link.setDisplay(host, id);
-                } catch (DesktopLink.LinkException e) {
-                    err = e.getMessage();
+                if (!stopped) {
+                    err = "the old stream didn't finish closing";
+                } else {
+                    // 2. the PC switches and answers once its stream server is ready again
+                    try {
+                        link.setDisplay(host, id);
+                    } catch (DesktopLink.LinkException e) {
+                        err = e.getMessage();
+                    }
                 }
                 final String error = err;
+                final boolean reconnect = stopped;
                 new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                     @Override
                     public void run() {
+                        if (!reconnect) {
+                            Toast.makeText(app, "Couldn't switch: " + error + ". Close DS-XIV completely and open it again.",
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
                         if (error != null) {
                             Toast.makeText(app, "Couldn't switch: " + error, Toast.LENGTH_LONG).show();
                         }
+                        // 3. the stream again, on the same screen of the handheld
                         try {
                             app.startActivity(intent, opts);
                         } catch (RuntimeException e) {
                             app.startActivity(intent);
                         }
                     }
-                }, 1000);
+                }, 500);
             }
         }, "DSXIV-monitor").start();
     }

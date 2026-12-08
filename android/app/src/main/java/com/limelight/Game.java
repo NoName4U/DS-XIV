@@ -2588,11 +2588,61 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // thread to keep things smooth for the UI. Inside moonlight-common,
             // we prevent another thread from starting a connection before and
             // during the process of stopping this one.
+            synchronized (DSXIV_STOP_LOCK) {
+                dsxivStopsRunning++;
+                dsxivLastStopStart = android.os.SystemClock.elapsedRealtime();
+            }
             new Thread() {
                 public void run() {
-                    conn.stop();
+                    try {
+                        conn.stop();
+                    } finally {
+                        synchronized (DSXIV_STOP_LOCK) {
+                            dsxivStopsRunning--;
+                            dsxivLastStopDone = android.os.SystemClock.elapsedRealtime();
+                            DSXIV_STOP_LOCK.notifyAll();
+                        }
+                    }
                 }
             }.start();
+        }
+    }
+
+    // DS-XIV: a stream's shutdown, tracked so a monitor switch waits for it. Restarting the PC's stream server
+    // while the old stream is still shutting down can hang that shutdown, and Moonlight starts no new stream
+    // until it finishes (seen 2026-12-08: no stream until the app was closed).
+    private static final Object DSXIV_STOP_LOCK = new Object();
+    private static int dsxivStopsRunning;
+    private static long dsxivLastStopDone;
+    private static long dsxivLastStopStart;
+
+    /**
+     * Waits until a stream shutdown that finished after [since] (SystemClock.elapsedRealtime) has happened and none is
+     * running, at most [timeoutMs]. True when the old stream is fully gone.
+     */
+    public static boolean dsxivWaitForStreamStopped(long since, long timeoutMs) {
+        long end = android.os.SystemClock.elapsedRealtime() + timeoutMs;
+        synchronized (DSXIV_STOP_LOCK) {
+            while (true) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (dsxivStopsRunning == 0) {
+                    if (dsxivLastStopDone >= since) {
+                        return true; // the stream's shutdown finished
+                    }
+                    if (now - since > 3000 && dsxivLastStopStart < since) {
+                        return true; // no stream was connected, so there was nothing to shut down
+                    }
+                }
+                long left = end - now;
+                if (left <= 0) {
+                    return false;
+                }
+                try {
+                    DSXIV_STOP_LOCK.wait(Math.min(left, 500));
+                } catch (InterruptedException e) {
+                    return false;
+                }
+            }
         }
     }
 
