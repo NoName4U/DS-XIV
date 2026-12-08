@@ -50,6 +50,12 @@ Coming later: a DS-XIV program for the PC that sets Sunshine up for you, pairing
 - **Two-screen behaviour on a normal phone:** turn on Developer options, then **Settings → Developer options → Simulate secondary displays** and pick a size (for example 720p). Android adds a small floating "second screen"; DS-XIV puts the companion there, like on the Duo.
 - **Away from home:** install [Tailscale](https://tailscale.com/) on the PC and the phone, add the PC in DS-XIV by its Tailscale address (100.x.x.x), and turn off the phone's Wi-Fi.
 
+## Known limits of this version
+
+- **No screen swap yet.** The stream opens on whichever screen DS-XIV was started on, and the companion takes the other one. If they end up the wrong way round on the Duo, start DS-XIV from the top screen (or use the Duo's own setting for which screen an app opens on).
+- **Starting from the PC side:** Sunshine/Apollo starts FFXIV, but nothing closes it when you stop streaming; quit the game as usual.
+- **The companion needs the XIV Duo plugin**, so it needs XIVLauncher. Without it you still get the stream; the bottom screen just waits for the plugin.
+
 ## Settings (Settings → DS-XIV companion)
 
 | Setting | What it does |
