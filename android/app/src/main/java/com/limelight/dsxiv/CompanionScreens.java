@@ -120,7 +120,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             presentation = new CompanionPresentation(game, display, url);
             presentation.show();
             Log.i(TAG, "Companion on display " + display.getDisplayId() + " (" + display.getName() + ")");
-        } catch (WindowManager.InvalidDisplayException | WindowManager.BadTokenException e) {
+        } catch (WindowManager.BadTokenException e) { // includes InvalidDisplayException
             Log.w(TAG, "Couldn't show the companion on display " + display.getDisplayId(), e);
             presentation = null;
         }
