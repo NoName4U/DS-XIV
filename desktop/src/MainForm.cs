@@ -70,7 +70,7 @@ namespace DsxivDesktop
                 }
             }));
             devices = Text2("", w - 30);
-            pair.Controls.Add(Text2("In DS-XIV on the handheld: Settings > DS-XIV Desktop > Pair with a code, then type:", w - 30));
+            pair.Controls.Add(Text2("In DS-XIV on the handheld: Settings > DS-XIV companion > DS-XIV Desktop: pair with a code, then type:", w - 30));
             pair.Controls.Add(code);
             pair.Controls.Add(codeHint);
             pair.Controls.Add(codeButtons);
