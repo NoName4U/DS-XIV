@@ -13,7 +13,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.5.3. Tested: starting the game from the handheld, the monitor choice, the one-time password box and the End button. New in 0.5.0: picking the monitor from the handheld, and closing FFXIV past its "exit?" question.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.6.0. Tested: starting the game from the handheld, the monitor choice and switching, the one-time password box, the End button and updating. New in 0.6.0, not tested yet: Play anywhere (built-in Tailscale).** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## What it does
 
@@ -23,7 +23,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 - **Swap screens** with the Swap button on the companion, and **end the stream** with the End button beside it (or the ✕ on the stream on one screen).
 - **One-time password** on the device: when XIVLauncher asks for it, a box pops up on the device; type the 6 digits and XIVLauncher logs you in.
 - **Any monitor:** pick which of the PC's monitors to stream with the Monitor button in the stream (or Settings in the app, or DS-XIV Desktop's "Stream this monitor").
-- **Away from home without a VPN:** DS-XIV Desktop asks your router to open its ports (UPnP), so the stream and the companion work from other networks. If your internet provider makes that impossible (CGNAT), it tells you; [Tailscale](https://tailscale.com/) is the fallback then.
+- **Play anywhere:** [Tailscale](https://tailscale.com/) is built into both programs, so the stream and the companion work on mobile data or any Wi-Fi with no router settings and no VPN app. Sign in once on each side with the same free Tailscale account. (Asking the router to open the ports, UPnP, is still there as an option.)
 - **Closes FFXIV after you stop streaming**, after a delay you pick (5 minutes by default), unless someone is using the PC.
 - **Pairing with a 6-digit code**, no PINs to type.
 - **Single-screen phones** work too: an **XIV** button opens the companion beside the stream.
@@ -36,6 +36,8 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 4. If DS-XIV Desktop says the **ViGEmBus** controller driver is missing, install it from its link. Without it the controller doesn't work in game.
 5. **XIVLauncher:** turn on **Log in automatically**. If your account uses a one-time password, also turn on **Enable XL Authenticator app/OTP macro support**.
 6. **XIV Duo plugin** (for the companion): install it in game from its plugin repository; see the [XIV Duo README](https://github.com/NoName4U/XIV-Duo#install).
+
+**Play anywhere** (optional, for away from home): in DS-XIV Desktop's **Play anywhere** section, click **Set up** and sign in with a free Tailscale account (Google, Microsoft, Apple or GitHub logins work). Then do the handheld's part below.
 
 DS-XIV Desktop lives in the tray. Tick **Start DS-XIV Desktop with Windows** so it's always ready.
 
@@ -54,18 +56,20 @@ Update both together: each release has both programs with the same version numbe
 2. Open DS-XIV. It offers to **pair with DS-XIV Desktop**: on the same Wi-Fi as the PC, pick your PC and type the 6-digit code DS-XIV Desktop shows. (Later: **Settings → DS-XIV companion → DS-XIV Desktop: pair with a code**.)
 3. Tap your PC in the list. FFXIV starts and the stream opens.
 4. The first time the companion opens, type the XIV Duo pairing key that `/xivduo` shows in game.
+5. **Play anywhere** (optional): at home, open **Settings → DS-XIV companion → Play anywhere** and tap **Set up**, then **Sign in on the PC** and sign in with the same Tailscale account as the PC. When it says **Ready**, the app reaches the PC from any network by itself.
 
 ## Testing without the Duo
 
 - **Any Android phone** works. On one screen, tap **XIV** at the top of the stream for the companion.
 - **Two screens on a normal phone:** Developer options → **Simulate secondary displays** (e.g. 720p). Android adds a floating "second screen" and the companion goes there, like on the Duo. The Swap button works there too.
-- **Away from home:** pair at home first, then turn off the phone's Wi-Fi and use mobile data.
+- **Away from home:** pair and set up Play anywhere at home, then turn off the phone's Wi-Fi and use mobile data.
 
 ## Settings in the app (Settings → DS-XIV companion)
 
 | Setting | What it does |
 |---|---|
 | DS-XIV Desktop: pair with a code | Pairs with DS-XIV Desktop (or unpairs). |
+| Play anywhere | Sets up the built-in Tailscale connection for away from home. |
 | Game on the second screen | Swaps the screens. The Swap button does the same. |
 | Show the companion | On the second screen, or the side panel on one screen. |
 | Start this app by itself | Starts when you open the PC. Default **FINAL FANTASY XIV**; empty = choose by hand. Only once per app launch, so quitting a stream returns to the list. |
@@ -75,7 +79,7 @@ Update both together: each release has both programs with the same version numbe
 
 ## Ports
 
-DS-XIV Desktop uses TCP 11438 (the app's link) and UDP 11439 (finding the PC on Wi-Fi). Its Sunshine uses base port 50989 (TCP 50984, 50989, 50990, 51010; UDP 50998-51000), or the next free base if that's taken, away from the ports a separately installed Sunshine or Apollo uses. The XIV Duo plugin uses 11436. With **Play away from home** on, the router is asked to forward these.
+DS-XIV Desktop uses TCP 11438 (the app's link) and UDP 11439 (finding the PC on Wi-Fi). Its Sunshine uses base port 50989 (TCP 50984, 50989, 50990, 51010; UDP 50998-51000), or the next free base if that's taken, away from the ports a separately installed Sunshine or Apollo uses. The XIV Duo plugin uses 11436. With the router (UPnP) option on, the router is asked to forward these. **Play anywhere** needs no open ports: its helper (`dsxiv-net.exe`) makes these same ports reachable on your tailnet only, and the app opens them on the handheld's 127.0.0.1.
 
 ## Building
 
@@ -91,6 +95,14 @@ cd android && ./gradlew assembleNonRootRelease
 dotnet build desktop/DsxivDesktop.csproj -c Release
 ```
 
+```bash
+# Play anywhere (Go, net/): tests, the PC helper, and the Android library the app needs in android/app/libs
+cd net && go test ./...
+GOOS=windows GOARCH=amd64 go build -tags ts_omit_logtail -ldflags "-H windowsgui -s -w" -o dsxiv-net.exe ./cmd/dsxiv-net
+gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 21 -javapkg com.limelight.dsxiv \
+  -tags ts_omit_logtail -o ../android/app/libs/dsxivnet.aar ./dsxivnet
+```
+
 Release APKs are signed with `android/app/dsxiv-test.keystore` (password `dsxivtest`). It's public on purpose: it only makes each new build install over the last one.
 
 ## Credits and license
@@ -100,4 +112,5 @@ DS-XIV is licensed under the **GNU GPL v3.0** (see [LICENSE](LICENSE)).
 - [Moonlight for Android](https://github.com/moonlight-stream/moonlight-android) (GPL-3.0), the base of the Android app, with moonlight-common-c, ENet, nanors, OpenSSL and Opus.
 - [Sunshine](https://github.com/LizardByte/Sunshine) (GPL-3.0), bundled unmodified with DS-XIV Desktop.
 - [DS Forever](https://github.com/Jreese702/DS-Forever) (GPL-3.0), the WoW Forever app that inspired DS-XIV; DS-XIV Desktop runs its private Sunshine the way DS Forever Desktop does.
+- [Tailscale](https://github.com/tailscale/tailscale) (BSD-3-Clause), built into both programs for Play anywhere (tsnet). Tailscale is a trademark of Tailscale Inc.; DS-XIV isn't affiliated with it.
 - [XIV Duo](https://github.com/NoName4U/XIV-Duo) (MIT), whose plugin and web app the companion shows, itself based on [Thor XIV Companion](https://github.com/PhyroPhyro/thor-xiv-companion) by phyro.

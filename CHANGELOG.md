@@ -2,6 +2,20 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.6.0] - 2026-12-08
+
+### Play anywhere: away from home with no router settings
+- **Tailscale is built into both programs.** The stream, the DS-XIV link and the companion reach the PC from mobile data or any other Wi-Fi without opening router ports and without installing a VPN app. There's no VPN icon on the handheld, and only DS-XIV's own traffic goes through it.
+- **It needs a free Tailscale account, signed in once on each side.** A Google, Microsoft, Apple or GitHub login works. Use the same account on the PC and the handheld. Tailscale sees only that the two devices connect; the stream itself is end-to-end encrypted between them.
+- **On the PC:** DS-XIV Desktop's new **Play anywhere** section: **Set up**, then sign in on the page that opens. It shows who's signed in and which of your devices are online.
+- **On the handheld:** **Settings > DS-XIV companion > Play anywhere**, at home. It turns Play anywhere on in DS-XIV Desktop too. **Sign in on the PC** opens the handheld's sign-in page in the PC's browser, so there's no typing a password on the handheld (**Sign in on this device instead** also works). Once both are signed in, it finds the PC and says **Ready**.
+- **After that, nothing to do.** At home the app streams straight over Wi-Fi as before. Away from home, the app finds the PC through Tailscale by itself, using smaller stream packets suited to mobile networks. A direct connection is used when the networks allow it, otherwise Tailscale's relays.
+- If Windows Firewall asks about **dsxiv-net**, allow it: that's the built-in Tailscale, and allowing it lets the devices connect directly instead of through a relay.
+- The router (UPnP) option is still there, now worded as optional. Play anywhere doesn't need it.
+
+### For developers
+- New `net/` folder (Go): the shared tunnel code on Tailscale's tsnet, tested end to end with Tailscale's own test server. It's built as `dsxiv-net.exe` for DS-XIV Desktop and as an Android library for the app, both in CI.
+
 ## [0.5.3] - 2026-12-08
 
 ### Changed

@@ -21,6 +21,10 @@ To send your one-time password from the handheld, turn on
 The bottom screen (the companion) needs the XIV Duo plugin in game:
 https://github.com/NoName4U/XIV-Duo
 
+Play anywhere (away from home, no router settings): in the "Play anywhere" section click "Set up" and sign
+in with a free Tailscale account. Then in the app: Settings > DS-XIV companion > Play anywhere, with the
+same account. dsxiv-net.exe (next to DSXIVDesktop.exe) is the built-in Tailscale; keep it in the folder.
+
 Updating: when a new version is out, the "Updates" section shows an "Update to x.y.z" button.
 It downloads the update, swaps the files and restarts by itself; settings and paired devices are kept.
 (This folder must be one you can change, so not Program Files.)
