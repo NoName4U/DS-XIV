@@ -18,7 +18,14 @@ namespace DsxivDesktop
         readonly TextBox path;
         readonly Button browse;
         readonly NumericUpDown closeAfter;
-        readonly CheckBox awayBox, startBox;
+        readonly CheckBox awayBox, startBox, updatesBox;
+        readonly Label updateLine;
+        readonly Button updateNow, checkNow;
+        readonly LinkLabel whatsNew;
+        bool updating;
+
+        /// <summary>the update is downloaded and unpacked in this folder: stop everything, swap the files and restart</summary>
+        public event Action<string> InstallUpdate;
         bool loading;
 
         static readonly (string Key, string Label)[] LaunchChoices =
@@ -39,7 +46,7 @@ namespace DsxivDesktop
             AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
-            ClientSize = new Size(560, 640);
+            ClientSize = new Size(560, 780);
             BackColor = Color.White;
 
             var root = new FlowLayoutPanel
@@ -77,7 +84,44 @@ namespace DsxivDesktop
             pair.Controls.Add(devices);
             root.Controls.Add(pairBox);
 
-            // ---- status ----
+            // ---- updating ----
+
+        async void DoUpdate()
+        {
+            var u = core.Update;
+            if (u == null || updating) return;
+            if (!Updater.CanWriteAppDir(out var err))
+            {
+                MessageBox.Show(this, err, "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (core.Game != null && Game.Running && MessageBox.Show(this,
+                    "Updating stops streaming for a moment (FFXIV keeps running). Update now?", "DS-XIV Desktop",
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
+                return;
+
+            updating = true;
+            updateNow.Enabled = checkNow.Enabled = false;
+            updateLine.Text = "Downloading version " + u.Version + "...";
+            try
+            {
+                var progress = new Progress<int>(p => updateLine.Text = "Downloading version " + u.Version + "... " + p + "%");
+                var root = await Updater.DownloadAsync(u, progress);
+                updateLine.Text = "Installing version " + u.Version + ". DS-XIV Desktop restarts by itself.";
+                updateLine.Refresh();
+                InstallUpdate?.Invoke(root);
+            }
+            catch (Exception e)
+            {
+                Log.W("update download: " + e);
+                updating = false;
+                updateNow.Enabled = checkNow.Enabled = true;
+                Refresh2();
+                MessageBox.Show(this, "The update couldn't be downloaded: " + e.Message, "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        // ---- status ----
             var statusBox = Group("Status", w);
             var status = Stack(statusBox);
             sunshine = Text2("", w - 30);
@@ -122,6 +166,27 @@ namespace DsxivDesktop
             startBox.CheckedChanged += (s, e) => Save(false);
             set.Controls.Add(startBox);
             root.Controls.Add(setBox);
+
+            // ---- updates ----
+            var updBox = Group("Updates", w);
+            var upd = Stack(updBox);
+            updateLine = Text2("", w - 30);
+            upd.Controls.Add(updateLine);
+            var updButtons = Row();
+            updateNow = Btn("Update now", (s, e) => DoUpdate());
+            updateNow.Visible = false;
+            checkNow = Btn("Check for updates", (s, e) => core.CheckForUpdates());
+            whatsNew = new LinkLabel { AutoSize = true, Text = "What's new", Margin = new Padding(4, 9, 0, 0) };
+            whatsNew.LinkClicked += (s, e) => Open(core.Update?.PageUrl ?? Updater.ReleasesPage);
+            updButtons.Controls.Add(updateNow);
+            updButtons.Controls.Add(checkNow);
+            updButtons.Controls.Add(whatsNew);
+            upd.Controls.Add(updButtons);
+            updatesBox = new CheckBox { AutoSize = true, Text = "Check for updates automatically" };
+            updatesBox.CheckedChanged += (s, e) => Save(false);
+            upd.Controls.Add(updatesBox);
+            upd.Controls.Add(Text2("Updating keeps your settings and paired devices. The phone or handheld app updates from its own Settings.", w - 30));
+            root.Controls.Add(updBox);
 
             var bottom = Row();
             bottom.Controls.Add(Btn("Start FFXIV now", (s, e) => core.Game.Launch()));
@@ -180,6 +245,7 @@ namespace DsxivDesktop
             closeAfter.Value = Math.Min(240, Math.Max(0, s.CloseAfterMinutes));
             awayBox.Checked = s.AwayFromHome;
             startBox.Checked = s.StartWithWindows;
+            updatesBox.Checked = s.CheckForUpdates;
             UpdatePathRow();
             loading = false;
         }
@@ -219,7 +285,45 @@ namespace DsxivDesktop
             bool restart = awayChanged && s.AwayFromHome != awayBox.Checked;
             s.AwayFromHome = awayBox.Checked;
             s.StartWithWindows = startBox.Checked;
+            s.CheckForUpdates = updatesBox.Checked;
             core.SettingsChanged(restart);
+        }
+
+        // ---- updating ----
+
+        async void DoUpdate()
+        {
+            var u = core.Update;
+            if (u == null || updating) return;
+            if (!Updater.CanWriteAppDir(out var err))
+            {
+                MessageBox.Show(this, err, "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (core.Game != null && Game.Running && MessageBox.Show(this,
+                    "Updating stops streaming for a moment (FFXIV keeps running). Update now?", "DS-XIV Desktop",
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
+                return;
+
+            updating = true;
+            updateNow.Enabled = checkNow.Enabled = false;
+            updateLine.Text = "Downloading version " + u.Version + "...";
+            try
+            {
+                var progress = new Progress<int>(p => updateLine.Text = "Downloading version " + u.Version + "... " + p + "%");
+                var root = await Updater.DownloadAsync(u, progress);
+                updateLine.Text = "Installing version " + u.Version + ". DS-XIV Desktop restarts by itself.";
+                updateLine.Refresh();
+                InstallUpdate?.Invoke(root);
+            }
+            catch (Exception e)
+            {
+                Log.W("update download: " + e);
+                updating = false;
+                updateNow.Enabled = checkNow.Enabled = true;
+                Refresh2();
+                MessageBox.Show(this, "The update couldn't be downloaded: " + e.Message, "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         // ---- status ----
@@ -252,6 +356,13 @@ namespace DsxivDesktop
             addresses.Text = "This PC: " + (lan.Count > 0 ? string.Join(", ", lan) : "no network")
                            + (ts != null ? "   Tailscale: " + ts : "");
             bridge.Text = "DS-XIV link: " + core.BridgeStatus;
+
+            if (!updating)
+            {
+                updateLine.Text = "This is version " + Core.Version + ": " + core.UpdateStatus + ".";
+                updateNow.Visible = core.Update != null;
+                if (core.Update != null) updateNow.Text = "Update to " + core.Update.Version;
+            }
         }
     }
 }

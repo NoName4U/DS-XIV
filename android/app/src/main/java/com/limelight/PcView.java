@@ -316,6 +316,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         // DS-XIV: offer pairing with DS-XIV Desktop once, on first use
         offerDesktopPairing();
+        // DS-XIV: look for a newer release (at most every 12 hours)
+        com.limelight.dsxiv.AppUpdater.autoCheck(this);
     }
 
     private void offerDesktopPairing() {

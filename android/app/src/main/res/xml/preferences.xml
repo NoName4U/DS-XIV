@@ -8,6 +8,10 @@
             android:key="dsxiv_pair_desktop"
             android:title="@string/dsxiv_title_pair"
             android:summary="@string/dsxiv_summary_pair" />
+        <Preference
+            android:key="dsxiv_check_update"
+            android:title="@string/dsxiv_title_update"
+            android:summary="@string/dsxiv_summary_update" />
         <CheckBoxPreference
             android:key="dsxiv_game_on_secondary"
             android:title="@string/dsxiv_title_swap"

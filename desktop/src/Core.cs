@@ -23,13 +23,18 @@ namespace DsxivDesktop
         public int SunshinePort { get; private set; }
         public string BridgeStatus { get; private set; } = "starting";
 
+        /// <summary>a newer release, once a check found one</summary>
+        public UpdateInfo Update { get; private set; }
+        public string UpdateStatus { get; private set; } = "not checked yet";
+        int updateChecking;
+
         public string PairCode { get; private set; }
         DateTime codeExpiresUtc;
         int codeFailures;
 
         BridgeServer bridge;
         DiscoveryResponder discovery;
-        Timer upnpTimer, tick;
+        Timer upnpTimer, tick, updateTimer;
 
         /// <summary>something on screen may have changed (raised on any thread)</summary>
         public event Action Changed;
@@ -58,6 +63,7 @@ namespace DsxivDesktop
             NewCode();
             Settings.ApplyStartWithWindows();
             upnpTimer = new Timer(_ => RefreshUpnp(), null, TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(20));
+            updateTimer = new Timer(_ => { if (Settings.CheckForUpdates) CheckForUpdates(); }, null, TimeSpan.FromSeconds(15), TimeSpan.FromHours(6));
             tick = new Timer(_ => Tick(), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
         }
 
@@ -287,8 +293,41 @@ namespace DsxivDesktop
             return BridgeResponse.Ok(info);
         }
 
+        /// <summary>Asks GitHub for a newer release (in the background). Raises Changed when done, and UpdateFound for a new one.</summary>
+        public void CheckForUpdates()
+        {
+            if (System.Threading.Interlocked.Exchange(ref updateChecking, 1) == 1) return;
+            UpdateStatus = "checking...";
+            Raise();
+            System.Threading.Tasks.Task.Run(async () =>
+            {
+                try
+                {
+                    var u = await Updater.CheckAsync().ConfigureAwait(false);
+                    bool fresh = u != null && (Update == null || Update.Version != u.Version);
+                    Update = u;
+                    UpdateStatus = u == null ? "up to date (checked " + DateTime.Now.ToString("t") + ")" : "version " + u.Version + " is available";
+                    if (fresh) { Log.I("update available: " + u.Version); try { UpdateFound?.Invoke(u); } catch (Exception) { } }
+                }
+                catch (Exception e)
+                {
+                    UpdateStatus = "couldn't check (" + e.Message + ")";
+                    Log.W("update check: " + e.Message);
+                }
+                finally
+                {
+                    System.Threading.Interlocked.Exchange(ref updateChecking, 0);
+                    Raise();
+                }
+            });
+        }
+
+        /// <summary>a check found a newer release (raised on a background thread)</summary>
+        public event Action<UpdateInfo> UpdateFound;
+
         public void Dispose()
         {
+            updateTimer?.Dispose();
             upnpTimer?.Dispose();
             tick?.Dispose();
             bridge?.Dispose();

@@ -290,6 +290,20 @@ public class StreamSettings extends Activity {
                 });
             }
 
+            // DS-XIV: update from the newest GitHub release
+            Preference checkUpdate = findPreference("dsxiv_check_update");
+            if (checkUpdate != null) {
+                checkUpdate.setSummary("This is version " + com.limelight.dsxiv.AppUpdater.installedVersion(getActivity())
+                        + ". Tap to download and install the newest. Your settings and paired PC are kept.");
+                checkUpdate.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+                    @Override
+                    public boolean onPreferenceClick(Preference preference) {
+                        com.limelight.dsxiv.AppUpdater.check(getActivity(), true);
+                        return true;
+                    }
+                });
+            }
+
             // hide on-screen controls category on non touch screen devices
             if (!getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {
                 PreferenceCategory category =

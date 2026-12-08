@@ -13,7 +13,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.2.0, the first full build. It hasn't been tested on real hardware yet.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.3.0. 0.2.0 was the first full build; 0.3.0 adds one-button updates. It hasn't been tested on real hardware yet.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## What it does
 
@@ -37,6 +37,15 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 6. **XIV Duo plugin** (for the companion): install it in game from its plugin repository; see the [XIV Duo README](https://github.com/NoName4U/XIV-Duo#install).
 
 DS-XIV Desktop lives in the tray. Tick **Start DS-XIV Desktop with Windows** so it's always ready.
+
+## Updating
+
+No uninstalling or unzipping again:
+
+- **DS-XIV Desktop:** when a new version is out, it shows a tray notification and an **Update to x.y.z** button in its **Updates** section. Click it: it downloads, swaps its files and restarts by itself. Settings and paired devices are kept. Keep the DS-XIV-Desktop folder somewhere you own (not Program Files) so it can update itself.
+- **DS-XIV on the handheld:** it offers the update when you open it, or use **Settings > DS-XIV companion > Check for updates**. It installs over the old version and keeps your settings. The first time, Android asks you to allow DS-XIV to install apps.
+
+Update both together: each release has both programs with the same version number.
 
 ## Set up the handheld or phone (once)
 

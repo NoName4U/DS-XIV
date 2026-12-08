@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="dsxiv_title_update">Check for updates</string>
+    <string name="dsxiv_summary_update">Download and install the newest DS-XIV. Your settings and paired PC are kept.</string>
     <string name="dsxiv_category_companion">DS-XIV companion</string>
     <string name="dsxiv_title_enabled">Show the companion</string>
     <string name="dsxiv_summary_enabled">On the second screen while streaming, or as a side panel on a single screen</string>

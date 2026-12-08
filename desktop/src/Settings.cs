@@ -33,6 +33,8 @@ namespace DsxivDesktop
         /// <summary>ask the router to open the ports for streaming from outside the home network (UPnP)</summary>
         public bool AwayFromHome { get; set; } = true;
         public bool StartWithWindows { get; set; }
+        /// <summary>look for a newer DS-XIV Desktop on GitHub at start and every few hours</summary>
+        public bool CheckForUpdates { get; set; } = true;
         /// <summary>the private Sunshine's base port (0 = pick one)</summary>
         public int SunshinePort { get; set; }
         public string SunshineUser { get; set; } = "";

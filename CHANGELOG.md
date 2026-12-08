@@ -2,6 +2,26 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.3.0] - 2026-12-08
+
+Updates with one button, on both sides. From this version on, you never need to uninstall or unzip again.
+
+### DS-XIV Desktop
+- **Update button.** A new **Updates** section shows your version and whether a newer one is out. **Update to x.y.z** downloads it, checks it against the release's checksum, swaps the files, and restarts DS-XIV Desktop by itself. Settings, paired devices and the stream's pairing are kept.
+- **Checks by itself** when it starts and every 6 hours, and shows a tray notification when there's an update. You can turn this off (**Check for updates automatically**).
+- **Safe if something goes wrong.** If the files can't be swapped, the old ones are put back and the old version starts again. If DS-XIV Desktop is in a folder it can't change (like Program Files), it tells you instead of half-updating.
+- **What's new** link to the release notes.
+- Fixed: the pairing instructions pointed to a menu that doesn't exist. They now say Settings > DS-XIV companion > DS-XIV Desktop: pair with a code.
+
+### DS-XIV (Android)
+- **Update prompt.** When the PC list opens (at most every 12 hours), DS-XIV checks for a newer version and offers **Update now**, **What's new** or **Later**.
+- **Settings > DS-XIV companion > Check for updates** checks right away and shows your version.
+- **Installs over the old version**, keeping all settings and your paired PC. The download is checked against the release's checksum first. Android asks once to allow DS-XIV to install apps, then asks you to confirm each update.
+
+### Releases
+- Every version now keeps its own release, which is never deleted. Only **test-build** is replaced on each build.
+- The build stops if the Android app and DS-XIV Desktop have different version numbers, since each finds its updates by version.
+
 ## [0.2.0] - 2026-12-08
 
 The first full build: the Android app and the new Windows program, DS-XIV Desktop, work together. Not yet tested on a real device.

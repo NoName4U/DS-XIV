@@ -21,6 +21,10 @@ To send your one-time password from the handheld, turn on
 The bottom screen (the companion) needs the XIV Duo plugin in game:
 https://github.com/NoName4U/XIV-Duo
 
+Updating: when a new version is out, the "Updates" section shows an "Update to x.y.z" button.
+It downloads the update, swaps the files and restarts by itself; settings and paired devices are kept.
+(This folder must be one you can change, so not Program Files.)
+
 Closing the window keeps DS-XIV Desktop running in the tray (bottom right).
 Right-click the tray icon > Quit stops it, and streaming with it.
 

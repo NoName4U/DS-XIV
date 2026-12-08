@@ -108,6 +108,13 @@ jobs:
           else
             VER=$(grep -m1 -oP 'versionName "\K[^"]+' android/app/build.gradle)
           fi
+          # both programs must carry the same version, since each finds its updates by it
+          DESKTOP_VER=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' desktop/DsxivDesktop.csproj)
+          ANDROID_VER=$(grep -m1 -oP 'versionName "\K[^"]+' android/app/build.gradle)
+          if [ "$DESKTOP_VER" != "$ANDROID_VER" ] || [ "$DESKTOP_VER" != "$VER" ]; then
+            echo "::error::Versions differ: Android $ANDROID_VER, DS-XIV Desktop $DESKTOP_VER, release $VER"
+            exit 1
+          fi
           echo "VER=$VER" >> "$GITHUB_ENV"
           awk -v v="$VER" '/^## \[/{ if (p) exit; if (index($0, "[" v "]")) p=1; next } p' CHANGELOG.md > section.md
           downloads() {

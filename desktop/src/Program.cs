@@ -19,6 +19,14 @@ namespace DsxivDesktop
             int ev = Array.IndexOf(args, "--event");
             if (ev >= 0) return SendEvent(ev + 1 < args.Length ? args[ev + 1] : "") ? 0 : 1;
 
+            // "--wait-pid N": started by an update; wait for the old copy to exit before taking over
+            int wp = Array.IndexOf(args, "--wait-pid");
+            if (wp >= 0 && wp + 1 < args.Length && int.TryParse(args[wp + 1], out int oldPid))
+            {
+                try { using (var old = System.Diagnostics.Process.GetProcessById(oldPid)) old.WaitForExit(60000); }
+                catch (ArgumentException) { } // already gone
+            }
+
             using (var single = new Mutex(true, "DSXIV-Desktop-Instance", out bool first))
             {
                 if (!first)
@@ -26,6 +34,7 @@ namespace DsxivDesktop
                     SendEvent("show");
                     return 0;
                 }
+                Updater.CleanUp();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 var core = new Core();
@@ -36,7 +45,7 @@ namespace DsxivDesktop
                     MessageBox.Show("DS-XIV Desktop couldn't start: " + e.Message, "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return 1;
                 }
-                Application.Run(new TrayContext(core, showWindow: !args.Contains("--tray")));
+                Application.Run(new TrayContext(core, showWindow: !args.Contains("--tray"), updated: args.Contains("--updated")));
                 core.Dispose();
             }
             return 0;
@@ -65,10 +74,11 @@ namespace DsxivDesktop
         readonly NotifyIcon tray;
         readonly MainForm form;
 
-        public TrayContext(Core core, bool showWindow)
+        public TrayContext(Core core, bool showWindow, bool updated = false)
         {
             this.core = core;
             form = new MainForm(core);
+            form.InstallUpdate += InstallUpdate;
             var menu = new ContextMenuStrip();
             menu.Items.Add("Open DS-XIV Desktop", null, (s, e) => ShowForm());
             menu.Items.Add("Start FFXIV", null, (s, e) => core.Game.Launch());
@@ -83,7 +93,43 @@ namespace DsxivDesktop
             };
             // the window's handle must exist for BeginInvoke even while it's hidden
             var _ = form.Handle;
+            core.UpdateFound += u =>
+            {
+                try
+                {
+                    form.BeginInvoke((Action)(() => tray.ShowBalloonTip(8000, "DS-XIV Desktop " + u.Version + " is available",
+                        "Open DS-XIV Desktop and click Update now.", ToolTipIcon.Info)));
+                }
+                catch (Exception) { }
+            };
+            tray.BalloonTipClicked += (s, e) => ShowForm();
             if (showWindow) ShowForm();
+            if (updated) tray.ShowBalloonTip(6000, "DS-XIV Desktop updated", "Now running version " + Core.Version + ".", ToolTipIcon.Info);
+        }
+
+        /// <summary>
+        /// The files are already downloaded and checked (in newRoot). Stops everything, swaps the files,
+        /// then starts the new copy and exits. If the swap fails the old files are back, and the old copy is started again.
+        /// </summary>
+        void InstallUpdate(string newRoot)
+        {
+            bool visible = form.Visible;
+            core.Dispose(); // stops Sunshine, the link and discovery so their files and ports are free
+            string error = null;
+            try { Updater.Install(newRoot); }
+            catch (Exception e) { error = e.Message; Log.W("update install: " + e); }
+            if (error != null)
+                MessageBox.Show("The update couldn't be installed, so DS-XIV Desktop stays at version " + Core.Version + ".\n\n" + error,
+                    "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            try { Updater.Relaunch(visible); }
+            catch (Exception e)
+            {
+                Log.W("relaunch: " + e.Message);
+                MessageBox.Show("Start DS-XIV Desktop again: " + e.Message, "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            tray.Visible = false;
+            tray.Dispose();
+            ExitThread();
         }
 
         void ShowForm()
