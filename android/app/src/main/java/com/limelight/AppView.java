@@ -5,6 +5,7 @@ import java.io.StringReader;
 import java.util.HashSet;
 import java.util.List;
 
+import com.limelight.dsxiv.CompanionConfig;
 import com.limelight.computers.ComputerManagerListener;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.grid.AppGridAdapter;
@@ -248,6 +249,14 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 try {
                     updateUiWithAppList(NvHTTP.getAppListByReader(new StringReader(details.rawAppList)));
                     updateUiWithServerinfo(details);
+
+                    // DS-XIV: runs after the list update queued above
+                    AppView.this.runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            maybeAutoStart(details);
+                        }
+                    });
 
                     if (blockingLoadSpinner != null) {
                         blockingLoadSpinner.dismiss();
@@ -615,6 +624,27 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 }
             }
         });
+    }
+
+    // DS-XIV: PCs whose auto-start app was already started in this run of the app, so quitting
+    // the stream comes back to the app list instead of starting the game again.
+    private static final HashSet<String> autoStartedPcs = new HashSet<>();
+
+    private void maybeAutoStart(ComputerDetails details) {
+        String wanted = CompanionConfig.read(this).autoStartApp;
+        if (wanted.isEmpty() || !inForeground || appGridAdapter == null || managerBinder == null
+                || details.state != ComputerDetails.State.ONLINE || details.activeAddress == null
+                || autoStartedPcs.contains(uuidString)) {
+            return;
+        }
+        for (int i = 0; i < appGridAdapter.getCount(); i++) {
+            AppObject candidate = (AppObject) appGridAdapter.getItem(i);
+            if (candidate.app.getAppName().equalsIgnoreCase(wanted)) {
+                autoStartedPcs.add(uuidString);
+                ServerHelper.doStart(AppView.this, candidate.app, details, managerBinder);
+                return;
+            }
+        }
     }
 
     @Override

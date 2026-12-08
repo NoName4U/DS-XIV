@@ -26,3 +26,8 @@
 # jMDNS
 -dontwarn javax.jmdns.impl.DNSCache
 -dontwarn org.slf4j.**
+
+# DS-XIV: the companion page calls these through window.DuoNative
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

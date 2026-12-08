@@ -2,6 +2,39 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:seekbar="http://schemas.moonlight-stream.com/apk/res/seekbar">
 
+    <PreferenceCategory android:title="@string/dsxiv_category_companion"
+        android:key="dsxiv_category_companion">
+        <CheckBoxPreference
+            android:key="dsxiv_companion_enabled"
+            android:title="@string/dsxiv_title_enabled"
+            android:summary="@string/dsxiv_summary_enabled"
+            android:defaultValue="true" />
+        <EditTextPreference
+            android:key="dsxiv_autostart_app"
+            android:title="@string/dsxiv_title_autostart"
+            android:summary="@string/dsxiv_summary_autostart"
+            android:singleLine="true"
+            android:defaultValue="" />
+        <CheckBoxPreference
+            android:key="dsxiv_panel_button"
+            android:title="@string/dsxiv_title_panel_button"
+            android:summary="@string/dsxiv_summary_panel_button"
+            android:defaultValue="true" />
+        <EditTextPreference
+            android:key="dsxiv_companion_port"
+            android:title="@string/dsxiv_title_port"
+            android:summary="@string/dsxiv_summary_port"
+            android:inputType="number"
+            android:singleLine="true"
+            android:defaultValue="11436" />
+        <EditTextPreference
+            android:key="dsxiv_companion_host"
+            android:title="@string/dsxiv_title_host"
+            android:summary="@string/dsxiv_summary_host"
+            android:inputType="textUri"
+            android:singleLine="true"
+            android:defaultValue="" />
+    </PreferenceCategory>
     <PreferenceCategory android:title="@string/category_basic_settings"
         android:key="category_basic_settings">
         <ListPreference

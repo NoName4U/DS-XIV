@@ -1,6 +1,7 @@
 package com.limelight;
 
 
+import com.limelight.dsxiv.CompanionScreens;
 import com.limelight.binding.PlatformBinding;
 import com.limelight.binding.audio.AndroidAudioRenderer;
 import com.limelight.binding.input.ControllerHandler;
@@ -171,6 +172,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     };
 
     public static final String EXTRA_HOST = "Host";
+
+    private CompanionScreens companionScreens;
     public static final String EXTRA_PORT = "Port";
     public static final String EXTRA_HTTPS_PORT = "HttpsPort";
     public static final String EXTRA_APP_NAME = "AppName";
@@ -317,6 +320,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         String uniqueId = Game.this.getIntent().getStringExtra(EXTRA_UNIQUEID);
         boolean appSupportsHdr = Game.this.getIntent().getBooleanExtra(EXTRA_APP_HDR, false);
         byte[] derCertData = Game.this.getIntent().getByteArrayExtra(EXTRA_SERVER_CERT);
+
+        // DS-XIV: the companion on the second screen (or a side panel on one screen)
+        companionScreens = new CompanionScreens(this, streamView, host);
+        companionScreens.start();
 
         app = new NvApp(appName != null ? appName : "app", appId, appSupportsHdr);
 
@@ -1036,6 +1043,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     protected void onDestroy() {
         super.onDestroy();
 
+        if (companionScreens != null) {
+            companionScreens.stop();
+        }
+
         if (controllerHandler != null) {
             controllerHandler.destroy();
         }
@@ -1078,6 +1089,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onStop() {
         super.onStop();
+
+        if (companionScreens != null) {
+            companionScreens.stop();
+        }
 
         SpinnerDialog.closeDialogs(this);
         Dialog.closeDialogs();

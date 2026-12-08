@@ -11,11 +11,24 @@ android {
         minSdk 21
         targetSdk 36
 
-        versionName "12.2"
-        versionCode = 315
+        // DS-XIV's own version (based on Moonlight 12.2)
+        versionName "0.1.0"
+        versionCode = 1
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
+    }
+
+    // DS-XIV: release builds are signed with a test key that lives in this repository, so every
+    // build from GitHub installs over the previous one. It is not a secret and proves nothing about
+    // who built the APK; it only keeps updates working.
+    signingConfigs {
+        dsxivTest {
+            storeFile file("dsxiv-test.keystore")
+            storePassword "dsxivtest"
+            keyAlias "dsxiv"
+            keyPassword "dsxivtest"
+        }
     }
 
     flavorDimensions.add("root")
@@ -37,7 +50,7 @@ android {
                 }
             }
 
-            applicationId "com.limelight.root"
+            applicationId "io.github.noname4u.dsxiv.root"
             dimension "root"
             buildConfigField "boolean", "ROOT_BUILD", "true"
         }
@@ -49,7 +62,7 @@ android {
                 }
             }
 
-            applicationId "com.limelight"
+            applicationId "io.github.noname4u.dsxiv"
             dimension "root"
             buildConfigField "boolean", "ROOT_BUILD", "false"
         }
@@ -84,8 +97,8 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
-            resValue "string", "app_label", "Moonlight (Debug)"
-            resValue "string", "app_label_root", "Moonlight (Root Debug)"
+            resValue "string", "app_label", "DS-XIV (Debug)"
+            resValue "string", "app_label_root", "DS-XIV (Root Debug)"
         }
         release {
             // To whomever is releasing/using an APK in release mode with
@@ -118,9 +131,10 @@ android {
             // is to please change the applicationId before you publish.
             //
             // TL;DR: Leave the following line alone!
-            applicationIdSuffix ".unofficial"
-            resValue "string", "app_label", "Moonlight"
-            resValue "string", "app_label_root", "Moonlight (Root)"
+            // DS-XIV has its own application ID (above), as the note asks.
+            resValue "string", "app_label", "DS-XIV"
+            resValue "string", "app_label_root", "DS-XIV (Root)"
+            signingConfig signingConfigs.dsxivTest
 
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
