@@ -74,23 +74,16 @@ namespace DsxivDesktop
         /// </summary>
         static string AppsJson()
         {
-            var exe = "\"" + Paths.Exe + "\"";
-            object Prep() => new object[]
-            {
-                new Dictionary<string, object>
-                {
-                    ["do"] = exe + " --event stream-start",
-                    ["undo"] = exe + " --event stream-stop",
-                    ["elevated"] = false,
-                }
-            };
+            // No prep or detached commands: the portable Sunshine can't start other programs (Windows answers
+            // "access denied"), and a failed prep command makes Sunshine refuse the app ("Failed to start the
+            // specified application", error -1 in the app; reported 2026-12-08, and DS Forever found the same).
+            // Instead the DS-XIV app tells DS-XIV Desktop over its link: stream start (which starts FFXIV),
+            // a heartbeat while streaming, and stream end.
             var game = new Dictionary<string, object>
             {
                 ["name"] = GameAppName,
                 ["auto-detach"] = true,
                 ["wait-all"] = false,
-                ["prep-cmd"] = Prep(),
-                ["detached"] = new object[] { exe + " --event launch" },
             };
             var desktop = new Dictionary<string, object>
             {
@@ -98,7 +91,6 @@ namespace DsxivDesktop
                 ["image-path"] = "desktop.png",
                 ["auto-detach"] = true,
                 ["wait-all"] = false,
-                ["prep-cmd"] = Prep(),
             };
             return Json.Write(new Dictionary<string, object>
             {

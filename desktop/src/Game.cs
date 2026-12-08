@@ -22,6 +22,11 @@ namespace DsxivDesktop
         Timer closeTimer;
         DateTime lastLaunch = DateTime.MinValue;
         bool streaming;
+        /// <summary>the last word from the app while streaming; heartbeats only count once the app has sent one</summary>
+        DateTime lastBeatUtc;
+        bool beats;
+        /// <summary>no heartbeat for this long = the stream ended without saying so (lost connection, phone off)</summary>
+        static readonly TimeSpan BeatTimeout = TimeSpan.FromMinutes(3);
 
         public event Action Changed;
         public string Status { get; private set; } = "";
@@ -129,15 +134,31 @@ namespace DsxivDesktop
 
         DateTime streamEndedUtc;
 
-        public void StreamStarted()
+        public void StreamStarted(bool heartbeat = false)
         {
             lock (gate)
             {
+                lastBeatUtc = DateTime.UtcNow;
+                if (heartbeat) beats = true;
+                else if (!streaming) beats = false;
+                if (streaming && closeTimer == null) return; // nothing new
                 streaming = true;
                 closeTimer?.Dispose();
                 closeTimer = null;
             }
             Say("streaming");
+        }
+
+        /// <summary>Called every few seconds: ends a stream whose heartbeats stopped.</summary>
+        public void CheckHeartbeat()
+        {
+            bool lost;
+            lock (gate) lost = streaming && beats && DateTime.UtcNow - lastBeatUtc > BeatTimeout;
+            if (lost)
+            {
+                Log.I("no word from the app for " + BeatTimeout.TotalMinutes + " min: treating the stream as ended");
+                StreamEnded();
+            }
         }
 
         public void StreamEnded()

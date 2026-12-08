@@ -114,6 +114,7 @@ namespace DsxivDesktop
         void Tick()
         {
             if (DateTime.UtcNow > codeExpiresUtc) NewCode();
+            Game.CheckHeartbeat();
             Raise();
         }
 
@@ -245,9 +246,19 @@ namespace DsxivDesktop
                 }
 
                 case "/api/session":
-                    if (body.Str("state") == "start") Game.StreamStarted();
+                {
+                    // from the DS-XIV app: "start" when the stream connects (with "launch" for the FFXIV app),
+                    // "beat" every minute while it streams, "end" when it stops
+                    var state = body.Str("state");
+                    var reply = new Dictionary<string, object> { ["ok"] = true };
+                    if (state == "start" || state == "beat")
+                    {
+                        Game.StreamStarted(heartbeat: state == "beat");
+                        if (state == "start" && body.Bool("launch")) reply["result"] = Game.Launch();
+                    }
                     else Game.StreamEnded();
-                    return BridgeResponse.Ok(new Dictionary<string, object> { ["ok"] = true });
+                    return BridgeResponse.Ok(reply);
+                }
 
                 case "/api/launch":
                     return BridgeResponse.Ok(new Dictionary<string, object> { ["ok"] = true, ["result"] = Game.Launch() });

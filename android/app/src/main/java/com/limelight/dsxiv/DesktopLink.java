@@ -197,13 +197,21 @@ public final class DesktopLink {
         call(host, "/api/otp", body, true, 10000);
     }
 
-    public void session(String host, boolean started) throws LinkException {
+    /** The FFXIV app's name in DS-XIV Desktop's Sunshine: starting it also starts the game. */
+    public static final String GAME_APP = "FINAL FANTASY XIV";
+
+    /**
+     * Tells DS-XIV Desktop about the stream: "start" when it connects (launch = start FFXIV too),
+     * "beat" every minute while it runs, "end" when it stops. Sunshine can't do this itself (see DS-XIV Desktop's apps.json).
+     */
+    public JSONObject session(String host, String state, boolean launch) throws LinkException {
         JSONObject body = new JSONObject();
         try {
-            body.put("state", started ? "start" : "end");
+            body.put("state", state);
+            body.put("launch", launch);
         } catch (JSONException ignored) {
         }
-        call(host, "/api/session", body, true, 4000);
+        return call(host, "/api/session", body, true, 6000);
     }
 
     private JSONObject call(String host, String path, JSONObject body, boolean auth, int timeoutMs) throws LinkException {

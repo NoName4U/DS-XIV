@@ -2,6 +2,15 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.3.1] - 2026-12-08
+
+### Fixed
+- **"Failed to start FINAL FANTASY XIV (error -1)" when tapping the game.** DS-XIV Desktop's streaming server (the portable Sunshine) isn't allowed to start other programs, so the helper command it ran at stream start failed and Sunshine refused to start the stream. Sunshine no longer runs any commands. Instead, the DS-XIV app tells DS-XIV Desktop directly when the stream connects, and DS-XIV Desktop starts FFXIV your way (Steam, XIVLauncher or the official launcher).
+
+### Changed
+- **Closing FFXIV after the stream** is driven by the app too. It reports the stream's end, plus a heartbeat every minute while you play. If the heartbeat stops for 3 minutes (the connection dropped or the handheld turned off), DS-XIV Desktop treats the stream as ended and its countdown to close FFXIV starts.
+- Update both programs: DS-XIV Desktop 0.3.1 needs DS-XIV 0.3.1 on the handheld to start the game.
+
 ## [0.3.0] - 2026-12-08
 
 Updates with one button, on both sides. From this version on, you never need to uninstall or unzip again.

@@ -179,6 +179,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private boolean dsxivSessionStarted;
 
     /** DS-XIV: tells DS-XIV Desktop a stream started or ended (it closes FFXIV a while after the last one ends). */
+    private java.util.Timer dsxivBeat;
+
+    /**
+     * DS-XIV: tells DS-XIV Desktop the stream started (it starts FFXIV for the FFXIV app) or ended,
+     * with a heartbeat every minute in between so it notices a stream that dropped without saying so.
+     */
     private void notifyDesktop(final boolean started) {
         if (started == dsxivSessionStarted || dsxivHost == null) {
             return;
@@ -189,17 +195,39 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return;
         }
         final String host = dsxivHost;
+        if (dsxivBeat != null) {
+            dsxivBeat.cancel();
+            dsxivBeat = null;
+        }
+        final boolean launch = started && DesktopLink.GAME_APP.equalsIgnoreCase(appName);
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    link.session(host, started);
+                    org.json.JSONObject r = link.session(host, started ? "start" : "end", launch);
+                    if (launch && r != null) {
+                        LimeLog.info("DS-XIV Desktop: start FFXIV: " + r.optString("result"));
+                    }
                 } catch (DesktopLink.LinkException e) {
                     LimeLog.info("DS-XIV Desktop: " + e.getMessage());
                 }
             }
         }, "DSXIV-session").start();
+        if (started) {
+            dsxivBeat = new java.util.Timer("DSXIV-beat", true);
+            dsxivBeat.schedule(new java.util.TimerTask() {
+                @Override
+                public void run() {
+                    try {
+                        link.session(host, "beat", false);
+                    } catch (DesktopLink.LinkException e) {
+                        LimeLog.info("DS-XIV Desktop heartbeat: " + e.getMessage());
+                    }
+                }
+            }, 60000, 60000);
+        }
     }
+
     public static final String EXTRA_PORT = "Port";
     public static final String EXTRA_HTTPS_PORT = "HttpsPort";
     public static final String EXTRA_APP_NAME = "AppName";
