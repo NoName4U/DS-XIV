@@ -252,6 +252,7 @@ namespace DsxivDesktop
                         ["status"] = Game.Status,
                         ["monitorHint"] = MonitorHint(),
                         ["gameDisplay"] = GameDisplayId(),
+                        ["streamReady"] = StreamReady(),
                     });
                 }
 
@@ -384,18 +385,42 @@ namespace DsxivDesktop
                 while (Game.Streaming && DateTime.UtcNow < endBy) await Task.Delay(250).ConfigureAwait(false);
                 await Task.Delay(1000).ConfigureAwait(false);
 
+                var t0 = DateTime.UtcNow;
                 Sunshine.Stop();
                 Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
                 // a fresh log, so "ready" below is this start's and the monitor list is the new one
                 try { File.Delete(Files.LogFile); } catch (Exception e) { Log.W("sunshine log: " + e.Message); }
+                // the new Sunshine can't open its ports while the old one's are still closing: wait for them
+                var freeBy = DateTime.UtcNow.AddSeconds(15);
+                while (PortOpen(SunshinePort) && DateTime.UtcNow < freeBy) await Task.Delay(250).ConfigureAwait(false);
+                Sunshine.MarkHealthy();
                 Sunshine.Start();
                 Raise();
-                bool ready = await WaitForSunshineReady(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                Log.I("stream server " + (ready ? "ready" : "not ready after 30 s") + " after the monitor switch");
-                await Task.Delay(1000).ConfigureAwait(false);
+                bool ready = await WaitForSunshineReady(TimeSpan.FromSeconds(75)).ConfigureAwait(false);
+                if (ready) Sunshine.MarkHealthy();
+                Log.I("stream server " + (ready ? "ready" : "NOT ready") + " " + (int)(DateTime.UtcNow - t0).TotalSeconds
+                      + " s after the monitor switch started");
+                Raise();
                 return true;
             }
             finally { displaySwitch.Release(); }
+        }
+
+        /// <summary>Sunshine runs and takes connections (for the app's "reconnecting" screen)</summary>
+        bool StreamReady() => Sunshine != null && Sunshine.Running && PortOpen(SunshinePort) && SunshineLogSaysReady();
+
+        bool SunshineLogSaysReady()
+        {
+            try
+            {
+                using (var fs = new FileStream(Files.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var r = new StreamReader(fs))
+                {
+                    var log = r.ReadToEnd();
+                    return log.Contains("Configuration UI available") || log.Contains("Registered Sunshine mDNS");
+                }
+            }
+            catch (Exception) { return false; }
         }
 
         /// <summary>Sunshine is up when its log says its servers started (the way DS Forever Desktop checks) and its port answers.</summary>
@@ -405,15 +430,7 @@ namespace DsxivDesktop
             while (DateTime.UtcNow < until)
             {
                 await Task.Delay(500).ConfigureAwait(false);
-                if (!PortOpen(SunshinePort)) continue;
-                try
-                {
-                    string log;
-                    using (var fs = new FileStream(Files.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                    using (var r = new StreamReader(fs)) log = r.ReadToEnd();
-                    if (log.Contains("Configuration UI available") || log.Contains("Registered Sunshine mDNS")) return true;
-                }
-                catch (Exception) { }
+                if (PortOpen(SunshinePort) && SunshineLogSaysReady()) return true;
             }
             return PortOpen(SunshinePort);
         }

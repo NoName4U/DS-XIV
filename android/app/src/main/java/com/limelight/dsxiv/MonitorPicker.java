@@ -129,53 +129,21 @@ public final class MonitorPicker {
      * Reconnects even if the switch failed, so the player is never left without a stream.
      */
     public static void switchInStream(final Activity game, final String host, final String id, final String name) {
-        final Context app = game.getApplicationContext();
-        final Intent intent = new Intent(game.getIntent());
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        final Bundle opts = launchOn(game);
-        final DesktopLink link = new DesktopLink(game);
-        final long since = android.os.SystemClock.elapsedRealtime();
-        Toast.makeText(app, "Switching the stream to " + name + "...", Toast.LENGTH_LONG).show();
+        Intent sw = new Intent(game, MonitorSwitchActivity.class);
+        sw.putExtra(MonitorSwitchActivity.EXTRA_STREAM, new Intent(game.getIntent()));
+        sw.putExtra(MonitorSwitchActivity.EXTRA_HOST, host);
+        sw.putExtra(MonitorSwitchActivity.EXTRA_ID, id);
+        sw.putExtra(MonitorSwitchActivity.EXTRA_NAME, name);
+        sw.putExtra(MonitorSwitchActivity.EXTRA_SINCE, android.os.SystemClock.elapsedRealtime());
+        sw.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // the "switching" screen goes where the stream was, then the stream closes behind it
+        Bundle opts = launchOn(game);
+        try {
+            game.startActivity(sw, opts);
+        } catch (RuntimeException e) {
+            game.startActivity(sw);
+        }
         game.finish();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                // 1. the old stream must be fully shut down before the PC restarts its stream server
-                boolean stopped = com.limelight.Game.dsxivWaitForStreamStopped(since, 15000);
-                String err = null;
-                if (!stopped) {
-                    err = "the old stream didn't finish closing";
-                } else {
-                    // 2. the PC switches and answers once its stream server is ready again
-                    try {
-                        link.setDisplay(host, id);
-                    } catch (DesktopLink.LinkException e) {
-                        err = e.getMessage();
-                    }
-                }
-                final String error = err;
-                final boolean reconnect = stopped;
-                new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (!reconnect) {
-                            Toast.makeText(app, "Couldn't switch: " + error + ". Close DS-XIV completely and open it again.",
-                                    Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        if (error != null) {
-                            Toast.makeText(app, "Couldn't switch: " + error, Toast.LENGTH_LONG).show();
-                        }
-                        // 3. the stream again, on the same screen of the handheld
-                        try {
-                            app.startActivity(intent, opts);
-                        } catch (RuntimeException e) {
-                            app.startActivity(intent);
-                        }
-                    }
-                }, 500);
-            }
-        }, "DSXIV-monitor").start();
     }
 
     private static Bundle launchOn(Activity game) {

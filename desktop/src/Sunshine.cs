@@ -157,6 +157,7 @@ namespace DsxivDesktop
         IntPtr job = IntPtr.Zero;
         bool wanted;
         int crashes;
+        DateTime startedUtc;
         Timer restartTimer;
 
         public string Status { get; private set; } = "stopped";
@@ -218,6 +219,7 @@ namespace DsxivDesktop
                     p.BeginErrorReadLine();
                     AddToJob(p);
                     proc = p;
+                    startedUtc = DateTime.UtcNow;
                     Say("running");
                 }
                 catch (Exception e) { Say("failed to start: " + e.Message); }
@@ -233,13 +235,19 @@ namespace DsxivDesktop
                 if (!ReferenceEquals(sender, proc)) return;
                 proc = null;
                 if (!wanted) { Say("stopped"); return; }
+                // a run of a few minutes counts as healthy: back to the short delay (the delays used to keep growing
+                // across monitor switches, up to a minute: 2026-12-08)
+                if (DateTime.UtcNow - startedUtc > TimeSpan.FromMinutes(3)) crashes = 0;
                 crashes++;
-                int delay = Math.Min(60, 2 << Math.Min(crashes, 5));
+                int delay = crashes == 1 ? 2 : Math.Min(60, 2 << Math.Min(crashes, 5));
                 Say("stopped unexpectedly (code " + code + "), restarting in " + delay + " s");
                 restartTimer?.Dispose();
                 restartTimer = new Timer(_ => { if (wanted) Start(); }, null, delay * 1000, Timeout.Infinite);
             }
         }
+
+        /// <summary>Sunshine reached "ready" (its servers started): the next stop is not a crash loop</summary>
+        public void MarkHealthy() { lock (gate) crashes = 0; }
 
         public void Stop()
         {

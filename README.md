@@ -13,7 +13,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.5.1. Tested: starting the game from the handheld, the monitor choice, the one-time password box and the End button. New in 0.5.0: picking the monitor from the handheld, and closing FFXIV past its "exit?" question.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.5.2. Tested: starting the game from the handheld, the monitor choice, the one-time password box and the End button. New in 0.5.0: picking the monitor from the handheld, and closing FFXIV past its "exit?" question.** What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## What it does
 

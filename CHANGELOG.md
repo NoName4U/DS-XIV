@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.5.2] - 2026-12-08
+
+### Switching monitors: faster, and you can see it working
+- **A "Switching the stream to Monitor 2" screen** replaces the stream while it switches. It shows each step (closing the stream, the PC restarting its stream server, waiting until it's ready, reconnecting) with a timer, and opens the stream by itself once the PC is ready. **Cancel** goes back to the app list; if the PC takes too long, **Connect now** tries again.
+- **The app waits for the PC to actually be ready.** It used to reconnect too early and get "Failed to start FINAL FANTASY XIV (error 0)". It now keeps asking DS-XIV Desktop (up to 2½ minutes) until the stream server says it's ready.
+- **Faster on the PC.** DS-XIV Desktop waits for the old stream server's ports to close before starting the new one, so the new one doesn't fail to start. If it does fail, it retries after 2 seconds. Before, the wait between retries kept growing with every switch, up to a minute. That's why it took about a minute in testing.
+- DS-XIV Desktop's log records how long each switch took.
+
 ## [0.5.1] - 2026-12-08
 
 ### Fixed
