@@ -37,7 +37,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
     private static final float PANEL_WIDTH = 0.36f;
     private static final int PANEL_MIN_DP = 280, PANEL_MAX_DP = 480;
     private static final long SELECT_HOLD_MS = 700;
-    private static final String PREFS = "dsxiv_ui", HINT_COUNT = "panelHintCount";
+    private static final String PREFS = "dsxiv_ui", HINT_COUNT = "panelHintCount2";
 
     private final Activity game;
     private final View streamView;
@@ -365,7 +365,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             return;
         }
         prefs.edit().putInt(HINT_COUNT, count + 1).apply();
-        hint = Ui.text(game, "Swipe in from the right edge (or hold Select) for the companion, Monitor and End",
+        hint = Ui.text(game, "Swipe back (or hold Select) for the companion, Monitor and End",
                 13, Ui.INK, false);
         hint.setGravity(Gravity.CENTER);
         int p = Ui.dp(game, 10);
@@ -397,6 +397,18 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             content.removeView(hint);
             hint = null;
         }
+    }
+
+    /**
+     * The phone's Back (button or swipe) during a stream on one screen: opens the side panel (End, Monitor, the companion),
+     * or closes it. True when handled; false with two screens, where Back works as before.
+     */
+    public boolean onBack() {
+        if (!started || edge == null) {
+            return false;
+        }
+        togglePanel();
+        return true;
     }
 
     private void togglePanel() {

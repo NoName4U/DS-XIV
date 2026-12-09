@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.7] - 2026-12-09
+
+### On the handheld
+- **On a phone (one screen), Back now opens the side panel** with End, Monitor, Keyboard and the companion, instead of dropping the stream. Use the Back button or your phone's back swipe; Back again closes the panel. End in the panel ends the stream properly. The edge swipe and holding Select still work, and the hint about it shows again for the next few streams.
+
+### DS-XIV Desktop
+- No changes, only the version number.
+
 ## [0.8.6] - 2026-12-09
 
 ### DS-XIV Desktop on Linux

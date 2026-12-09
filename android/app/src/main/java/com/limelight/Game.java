@@ -1727,6 +1727,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     @Override
+    public void onBackPressed() {
+        // DS-XIV: on one screen, Back opens or closes the side panel (End is there) instead of dropping the stream
+        if (companionScreens != null && companionScreens.onBack()) {
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         return handleKeyDown(event) || super.onKeyDown(keyCode, event);
     }
