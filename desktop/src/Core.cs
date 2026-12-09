@@ -225,6 +225,63 @@ namespace DsxivDesktop
             Raise();
         }
 
+        /// <summary>
+        /// The ports the handheld connects to: the DS-XIV link (TCP) and discovery (UDP), the XIV Duo plugin, and the stream
+        /// server's (Moonlight's) TCP and UDP ports around its base port.
+        /// </summary>
+        public IEnumerable<string> FirewallPorts()
+        {
+            int b = SunshinePort;
+            yield return BridgeServer.Port + "/tcp";
+            yield return DiscoveryResponder.Port + "/udp";
+            yield return Settings.CompanionPort + "/tcp";
+            yield return (b - 5) + "-" + (b + 1) + "/tcp";
+            yield return (b + 21) + "/tcp";
+            yield return (b + 9) + "-" + (b + 13) + "/udp";
+        }
+
+        List<string> firewallClosed;
+        DateTime firewallCheckedUtc;
+        int firewallChecking;
+
+        /// <summary>
+        /// Linux: the ports the firewall still blocks (empty: none; null: no firewall found that blocks them), checked in the
+        /// background at most every 20 seconds.
+        /// </summary>
+        public List<string> FirewallClosed
+        {
+            get
+            {
+                if (OperatingSystem.IsLinux() && DateTime.UtcNow - firewallCheckedUtc > TimeSpan.FromSeconds(20)
+                    && Interlocked.Exchange(ref firewallChecking, 1) == 0)
+                {
+                    firewallCheckedUtc = DateTime.UtcNow;
+                    Task.Run(() =>
+                    {
+                        try
+                        {
+                            var closed = Platform.FirewallClosedPorts(FirewallPorts().ToList());
+                            bool changed = (closed == null) != (firewallClosed == null) || (closed != null && closed.Count != firewallClosed.Count);
+                            firewallClosed = closed;
+                            if (changed) Raise();
+                        }
+                        finally { firewallChecking = 0; }
+                    });
+                }
+                return firewallClosed;
+            }
+        }
+
+        /// <summary>Linux: lets the handheld through the firewall (asks for the password once).</summary>
+        public async Task<string> FixFirewall()
+        {
+            var err = await Platform.RunAsAdmin(Platform.FirewallFixScript(FirewallPorts())).ConfigureAwait(false);
+            firewallCheckedUtc = DateTime.MinValue;
+            if (err == null) Log.I("opened DS-XIV's ports in the firewall");
+            Raise();
+            return err;
+        }
+
         /// <summary>Linux: downloads and installs Sunshine (see SunshineInstall), then runs it. Returns an error or null.</summary>
         public async Task<string> InstallSunshine(IProgress<string> say)
         {

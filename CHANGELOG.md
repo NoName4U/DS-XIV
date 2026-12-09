@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.7.9] - 2026-12-09
+
+### DS-XIV Desktop on Linux
+- **Fixed: the handheld couldn't find or pair with a PC whose firewall is on** (firewalld, which some Steam Decks and Fedora have running). DS-XIV Desktop now checks the firewall. If it blocks the handheld, the DS-XIV link line on Home turns red with a **Fix** button, and there's a new **Firewall** line in Settings → Linux setup. Fix opens only DS-XIV's ports (the link, discovery, the XIV Duo plugin and the stream), asking for your password once.
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.7.8] - 2026-12-09
 
 ### DS-XIV Desktop on Linux

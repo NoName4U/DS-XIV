@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -129,6 +130,72 @@ namespace DsxivDesktop
 
         [DllImport("libc", SetLastError = true)]
         static extern int access(string path, int mode);
+
+        // ---- Linux: the firewall ----
+
+        /// <summary>
+        /// Linux with firewalld running (Fedora, and the Steam Deck where it is turned on): the ports, of those given (like
+        /// "11438/tcp" or "46984-46990/tcp"), that it doesn't let in yet. Null when firewalld isn't running, so nothing is
+        /// blocked by it. Other firewalls (ufw, plain nftables) can't be checked without the password and aren't.
+        /// </summary>
+        public static List<string> FirewallClosedPorts(IEnumerable<string> ports)
+        {
+            if (!IsLinux) return null;
+            var cmd = FindOnPath("firewall-cmd");
+            if (cmd == null) return null;
+            if (Run(cmd, out _, "--state") != 0) return null;
+            var zones = FirewallZones(cmd);
+            var closed = new List<string>();
+            foreach (var p in ports)
+                foreach (var z in zones)
+                    if (Run(cmd, out var o, "--zone=" + z, "--query-port=" + p) != 0 || o.Trim() != "yes")
+                    {
+                        closed.Add(p);
+                        break;
+                    }
+            return closed;
+        }
+
+        /// <summary>the zones in use (each network's), and the default one, which a network without a zone gets</summary>
+        static List<string> FirewallZones(string cmd)
+        {
+            var zones = new List<string>();
+            if (Run(cmd, out var active, "--get-active-zones") == 0)
+                foreach (var line in active.Split('\n'))
+                    if (line.Length > 0 && !char.IsWhiteSpace(line[0])) zones.Add(line.Split(' ')[0].Trim());
+            if (Run(cmd, out var def, "--get-default-zone") == 0 && def.Trim().Length > 0 && !zones.Contains(def.Trim()))
+                zones.Add(def.Trim());
+            return zones;
+        }
+
+        /// <summary>the shell script that opens these ports in firewalld, now and after restarts, in every zone in use</summary>
+        public static string FirewallFixScript(IEnumerable<string> ports)
+        {
+            var list = string.Join(" ", ports);
+            return "zones=\"$(firewall-cmd --get-active-zones | grep -v '^[[:space:]]' | cut -d' ' -f1) $(firewall-cmd --get-default-zone)\"; "
+                 + "for z in $(echo $zones | tr ' ' '\\n' | sort -u); do for p in " + list + "; do "
+                 + "firewall-cmd --zone=$z --add-port=$p >/dev/null && firewall-cmd --permanent --zone=$z --add-port=$p >/dev/null || exit 1; "
+                 + "done; done";
+        }
+
+        static int Run(string file, out string output, params string[] args)
+        {
+            output = "";
+            try
+            {
+                var psi = new ProcessStartInfo(file) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var a in args) psi.ArgumentList.Add(a);
+                using (var p = Process.Start(psi))
+                {
+                    var o = p.StandardOutput.ReadToEndAsync();
+                    p.StandardError.ReadToEndAsync();
+                    if (!p.WaitForExit(8000)) { try { p.Kill(); } catch (Exception) { } return -1; }
+                    output = o.Result;
+                    return p.ExitCode;
+                }
+            }
+            catch (Exception) { return -1; }
+        }
 
         // ---- Linux: running a fix as administrator ----
 

@@ -20,7 +20,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.7.8, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself, and the Linux version is new: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.7.9, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself, and the Linux version is new: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## Contents
 
@@ -68,6 +68,7 @@ DS-XIV Desktop lives in the tray. Turn on **Start DS-XIV Desktop with Windows** 
 2. Download **DS-XIV-Desktop-Linux-(version).tar.gz**, extract it somewhere permanent (for example `~/Applications`), and run **DSXIVDesktop**. It adds itself to your app menu.
 3. In **Settings → Linux setup**, click **Fix** next to anything red. Each asks for your password once (on the Steam Deck, set one first: type `passwd` in Konsole):
    - **Virtual controller** lets the handheld's controller work in game (a udev rule for `/dev/uinput`).
+   - **Firewall** lets the handheld reach this PC, if a firewall (firewalld) is on: it opens only DS-XIV's ports.
    - **Screen capture** lets Sunshine capture the screen, if it can't yet.
 4. Pick how FFXIV starts: **Steam** (Proton) or **XIVLauncher** (XIVLauncher.Core; its Flatpak works too). The one-time password works with XIVLauncher.Core the same way.
 5. If you use a firewall (ufw, firewalld), allow TCP 11438 and the stream ports from your home network ([Ports](#ports)), or use Play anywhere.

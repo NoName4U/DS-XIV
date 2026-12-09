@@ -229,7 +229,7 @@ namespace DsxivDesktop.Ui
         TextBlock code, codeHint, devices;
         ProgressBar codeBar;
         StatusLine stStream, stPad, stGame, stAnywhere, stLink, stOtp, stMonitor;
-        Button padFix;
+        Button padFix, linkFix;
         Border hint;
         TextBlock hintText;
 
@@ -269,6 +269,9 @@ namespace DsxivDesktop.Ui
             stOtp = new StatusLine("One-time password");
             stMonitor = new StatusLine("Monitor");
             padFix = B(Platform.IsWindows ? "Get the driver" : "Fix", FixPad, "primary");
+            linkFix = B("Fix", FixFirewall, "primary");
+            linkFix.IsVisible = false;
+            stLink.Actions.Children.Add(linkFix);
             padFix.IsVisible = false;
             stPad.Actions.Children.Add(padFix);
             var status = Card(T("STATUS", "label"), stStream.View, stPad.View, stGame.View, stAnywhere.View, stMonitor.View, stOtp.View, stLink.View);
@@ -285,6 +288,18 @@ namespace DsxivDesktop.Ui
                 core.Settings.ForgetDevices();
                 Refresh();
             }
+        }
+
+        async void FixFirewall()
+        {
+            linkFix.IsEnabled = false;
+            if (lxFirewallFix != null) lxFirewallFix.IsEnabled = false;
+            var err = await core.FixFirewall();
+            linkFix.IsEnabled = true;
+            if (lxFirewallFix != null) lxFirewallFix.IsEnabled = true;
+            if (err != null) await Dialogs.Alert(this, "The firewall couldn't be opened", err
+                + "\n\nOn the Steam Deck, set a password first: open Konsole and type passwd.");
+            Refresh();
         }
 
         async void FixPad()
@@ -329,7 +344,12 @@ namespace DsxivDesktop.Ui
                 core.Settings.PlayAnywhere ? t.Describe() : "Off. Set it up to play on mobile data or other Wi-Fi.");
 
             var lan = NetInfo.LanAddresses();
-            stLink.Set(core.BridgeStatus.StartsWith("listening") ? "good" : "bad",
+            var closed = Platform.IsLinux ? core.FirewallClosed : null;
+            bool blocked = closed != null && closed.Count > 0;
+            linkFix.IsVisible = blocked;
+            if (blocked)
+                stLink.Set("bad", "The firewall blocks the handheld: it can't find or pair with this PC. Click Fix (asks for your password once).");
+            else stLink.Set(core.BridgeStatus.StartsWith("listening") ? "good" : "bad",
                 core.BridgeStatus + ". This PC: " + (lan.Count > 0 ? string.Join(", ", lan) : "no network") + (t.Running ? " · Tailscale " + t.Ip : ""));
 
             var otp = Game.OtpServerEnabled();
@@ -483,7 +503,8 @@ namespace DsxivDesktop.Ui
         ToggleSwitch startBox, upnpBox, updatesBox;
         List<string> screenIds = new List<string>();
         string screenKey;
-        StatusLine lxSunshine, lxPad, lxCapture;
+        StatusLine lxSunshine, lxPad, lxCapture, lxFirewall;
+        Button lxFirewallFix;
         Button lxPadFix, lxCaptureFix, lxInstall;
         string installing; // the Sunshine install's progress, while it runs
 
@@ -544,12 +565,15 @@ namespace DsxivDesktop.Ui
                 lxPad = new StatusLine("Virtual controller");
                 lxPadFix = B("Fix", FixPad, "primary");
                 lxPad.Actions.Children.Add(lxPadFix);
+                lxFirewall = new StatusLine("Firewall");
+                lxFirewallFix = B("Fix", FixFirewall, "primary");
+                lxFirewall.Actions.Children.Add(lxFirewallFix);
                 lxCapture = new StatusLine("Screen capture");
                 lxCaptureFix = B("Fix", FixCapture, "primary");
                 lxCapture.Actions.Children.Add(lxCaptureFix);
                 page.Children.Add(Card(T("LINUX SETUP", "label"),
                     T("DS-XIV Desktop runs your installed Sunshine with its own settings and ports. The Fix buttons ask for your password once.", "muted"),
-                    lxSunshine.View, lxPad.View, lxCapture.View));
+                    lxSunshine.View, lxPad.View, lxFirewall.View, lxCapture.View));
             }
             return page;
         }
@@ -721,6 +745,12 @@ namespace DsxivDesktop.Ui
             var p = Core.PadDriver;
             lxPad.Set(p == "ok" ? "good" : "bad", p == "ok" ? "Allowed (/dev/uinput)." : "Not allowed yet: the handheld's controller won't work in game.");
             lxPadFix.IsVisible = p != "ok";
+            var fw = core.FirewallClosed;
+            lxFirewall.Set(fw == null ? "off" : fw.Count == 0 ? "good" : "bad",
+                fw == null ? "No firewall in the way (firewalld isn't running)."
+                : fw.Count == 0 ? "The handheld's ports are open."
+                : "Blocks the handheld (ports " + string.Join(", ", fw) + "): it can't find or pair with this PC.");
+            lxFirewallFix.IsVisible = fw != null && fw.Count > 0;
             var cap = core.CaptureProblem();
             lxCapture.Set(cap == null ? (have && sun.Running ? "good" : "off") : "bad", cap ?? (have ? "No problem reported." : "-"));
             lxCaptureFix.IsVisible = cap != null;
