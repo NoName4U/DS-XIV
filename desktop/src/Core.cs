@@ -212,6 +212,68 @@ namespace DsxivDesktop
             return "The stream server can't capture the screen. Make sure you're on the desktop (on the Steam Deck, Desktop Mode), then click Try again.";
         }
 
+        string sunshineVersion;
+
+        /// <summary>the running Sunshine's version from its log ("2026.914.233613"), or the last one seen, or null</summary>
+        public string SunshineVersion()
+        {
+            try
+            {
+                if (Files?.LogFile != null && File.Exists(Files.LogFile))
+                {
+                    using (var fs = new FileStream(Files.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var r = new StreamReader(fs))
+                    {
+                        for (int i = 0; i < 20; i++)
+                        {
+                            var line = r.ReadLine();
+                            if (line == null) break;
+                            int at = line.IndexOf("Sunshine version: ", StringComparison.Ordinal);
+                            if (at < 0) continue;
+                            var v = line.Substring(at + 18).Split(' ')[0].Trim();
+                            if (v.Length > 0) sunshineVersion = v;
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+            return sunshineVersion;
+        }
+
+        /// <summary>
+        /// Linux: the Flatpak Sunshine capturing through the desktop's screen sharing is a build with the portal bug (before
+        /// 2026-11-06, Flathub's 2026.914): streams can fail to start. SunshineInstall.UpdateFlatpak installs the fixed build.
+        /// </summary>
+        public bool SunshineNeedsUpdate
+        {
+            get
+            {
+                if (!OperatingSystem.IsLinux() || Files == null || !Files.UsesPortal || Paths.FlatpakId(Files.Exe) != "dev.lizardbyte.app.Sunshine") return false;
+                var v = SunshineVersion()?.Split('.');
+                return v != null && v.Length >= 2 && int.TryParse(v[0], out int y) && int.TryParse(v[1], out int md)
+                    && y * 10000 + md < 20261106;
+            }
+        }
+
+        /// <summary>Linux: installs Sunshine's fixed build (see SunshineInstall.UpdateFlatpak) and restarts Sunshine on it.</summary>
+        public async Task<string> UpdateSunshine(IProgress<string> say)
+        {
+            try
+            {
+                await SunshineInstall.UpdateFlatpak(say).ConfigureAwait(false);
+                say.Report("Starting Sunshine...");
+                sunshineVersion = null;
+                await Task.Run(() => UseSunshine(Files.Exe)).ConfigureAwait(false);
+                return null;
+            }
+            catch (Exception e)
+            {
+                Log.W("sunshine update: " + e);
+                return e.Message;
+            }
+        }
+
         /// <summary>true if Fix can give Sunshine the capture permission (an installed program, not a Flatpak or AppImage)</summary>
         public bool CaptureFixable => Paths.SunshineCanUseKms(Files?.Exe);
 
@@ -219,14 +281,15 @@ namespace DsxivDesktop
         int restartAfterStream;
 
         /// <summary>
-        /// Linux, Sunshine capturing through the desktop's screen sharing: start Sunshine fresh after each stream. In Sunshine
+        /// Linux, an older Sunshine capturing through the desktop's screen sharing: start Sunshine fresh after each stream. In Sunshine
         /// 2026.914 on the Steam Deck the first stream after a start works, and the next one never gets the screen: Sunshine
         /// hangs, then quits ("Hang detected! Session failed to terminate", reported 2026-12-09 three times), and the handheld
         /// says it got no video or couldn't start the game. A few seconds after the stream, unless another one started.
         /// </summary>
         void RestartSunshineAfterStream()
         {
-            if (!OperatingSystem.IsLinux() || !Files.UsesPortal || disposed) return;
+            // the fixed Sunshine build doesn't need it (see SunshineNeedsUpdate)
+            if (!OperatingSystem.IsLinux() || !Files.UsesPortal || disposed || !SunshineNeedsUpdate) return;
             int mine = Interlocked.Increment(ref restartAfterStream);
             Task.Run(async () =>
             {
@@ -333,6 +396,7 @@ namespace DsxivDesktop
             Log.I("stream server: " + (exe == null ? "none" : Paths.SunshineLabel(exe)));
             Sunshine.Stop();
             Files.Exe = exe;
+            sunshineVersion = null;
             Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
             if (Sunshine.Available)
             {

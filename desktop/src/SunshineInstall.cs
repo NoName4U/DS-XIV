@@ -19,6 +19,19 @@ namespace DsxivDesktop
         const string FlathubRepo = "https://dl.flathub.org/repo/flathub.flatpakrepo";
         const string ReleasesApi = "https://api.github.com/repos/LizardByte/Sunshine/releases/latest";
 
+        /// <summary>
+        /// Sunshine's own Flatpak build with the screen capture fix (Sunshine PR 6044, "subscribe to portal responses before
+        /// making requests"). Flathub's Sunshine (2026.914) asks the desktop for the screen, then starts listening for the
+        /// answer; KDE, allowed to share without asking, can answer first, and that Sunshine then waits forever: no video on
+        /// the handheld, then "Hang detected" (the Steam Deck, 2026-12-09). Pinned to one build, checked by its SHA-256.
+        /// </summary>
+        public const string FixedBuild = "2026.1209.32134";
+        const string FixedBundleUrl = "https://github.com/LizardByte/Sunshine/releases/download/v" + FixedBuild + "/sunshine_x86_64.flatpak";
+        const string FixedBundleSha = "482f351ade53842325907337f2d767262e8e03f8d790eeaeddde6ba6b768ac70";
+        const long FixedBundleSize = 33932128;
+        /// <summary>the Flatpak branch Sunshine's own builds install as (Flathub's is "stable")</summary>
+        public const string FixedBranch = "master";
+
         /// <summary>Installs Sunshine and returns its path for SunshineFiles.Exe ("flatpak:..." or the AppImage). Throws with a
         /// message for the player if it can't.</summary>
         public static async Task<string> Run(IProgress<string> say)
@@ -39,6 +52,32 @@ namespace DsxivDesktop
                 say.Report("Flathub didn't work; downloading Sunshine's AppImage instead...");
             }
             return await AppImage(say).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Installs Sunshine's fixed build (FixedBuild) next to Flathub's, for this user: no password, and Flathub's stays as
+        /// it was. It uses the runtime Flathub's Sunshine already has (KDE 6.11), or downloads it from Flathub. DS-XIV Desktop
+        /// then runs that branch (see SunshineHost.Psi). Throws with a message for the player if it can't.
+        /// </summary>
+        public static async Task UpdateFlatpak(IProgress<string> say)
+        {
+            var flatpak = Platform.FindOnPath("flatpak") ?? throw new Exception("Flatpak isn't installed.");
+            var dir = Path.Combine(Paths.DataDir, "sunshine-app");
+            Directory.CreateDirectory(dir);
+            var bundle = Path.Combine(dir, "sunshine_x86_64.flatpak");
+            Log.I("sunshine: downloading the fixed build " + FixedBuild);
+            await Download(FixedBundleUrl, bundle, FixedBundleSize, FixedBundleSha, say).ConfigureAwait(false);
+            try
+            {
+                say.Report("Installing Sunshine " + FixedBuild + " (this can take a few minutes)...");
+                await Flatpak(flatpak, "remote-add", "--user", "--if-not-exists", "flathub", FlathubRepo).ConfigureAwait(false);
+                var err = await Flatpak(flatpak, "install", "--user", "-y", "--noninteractive", "--reinstall", "--bundle", bundle).ConfigureAwait(false);
+                if (!Paths.FlatpakBranchInstalled(FlatpakId, FixedBranch))
+                    throw new Exception("Flatpak couldn't install it: " + (err ?? "no reason given"));
+                if (err != null) Log.W("flatpak install --bundle: " + err);
+                Log.I("sunshine: installed " + FixedBuild + " (Flatpak branch " + FixedBranch + ", for this user)");
+            }
+            finally { try { File.Delete(bundle); } catch (Exception) { } }
         }
 
         static async Task<string> Flatpak(string flatpak, params string[] args)
@@ -90,6 +129,14 @@ namespace DsxivDesktop
             var dir = Path.Combine(Paths.DataDir, "sunshine-app");
             Directory.CreateDirectory(dir);
             var target = Path.Combine(dir, "Sunshine.AppImage");
+            await Download(url, target, size, sha, say).ConfigureAwait(false);
+            Paths.MakeRunnable(target);
+            return target;
+        }
+
+        /// <summary>downloads url to target (through a .part file), checking its size and SHA-256 when known</summary>
+        static async Task Download(string url, string target, long size, string sha, IProgress<string> say)
+        {
             var part = target + ".part";
             using (var http = Updater.NewClient(TimeSpan.FromMinutes(20)))
             using (var r = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
@@ -121,8 +168,6 @@ namespace DsxivDesktop
                 if (got != sha) throw new Exception("The download doesn't match Sunshine's release (checksum differs). Try again.");
             }
             File.Move(part, target, true);
-            Paths.MakeRunnable(target);
-            return target;
         }
     }
 }

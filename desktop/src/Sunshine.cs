@@ -267,7 +267,10 @@ namespace DsxivDesktop
             if (flatpakId != null)
             {
                 exe = Platform.FindOnPath("flatpak") ?? "flatpak";
-                args = "run " + flatpakId + " " + args;
+                // Sunshine's own fixed build, once DS-XIV Desktop installed it next to Flathub's (see SunshineInstall.FixedBuild)
+                var branch = flatpakId == "dev.lizardbyte.app.Sunshine" && Paths.FlatpakBranchInstalled(flatpakId, SunshineInstall.FixedBranch)
+                    ? "--branch=" + SunshineInstall.FixedBranch + " " : "";
+                args = "run " + branch + flatpakId + " " + args;
             }
             else
             {

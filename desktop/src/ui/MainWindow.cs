@@ -324,8 +324,10 @@ namespace DsxivDesktop.Ui
             var sun = core.Sunshine;
             bool sunOk = sun != null && sun.Running;
             var capture = core.CaptureProblem();
-            stStream.Set(capture != null ? "bad" : sunOk ? "good" : sun != null && !sun.Available ? "bad" : "warn",
+            bool update = capture == null && core.SunshineNeedsUpdate;
+            stStream.Set(capture != null || update ? "bad" : sunOk ? "good" : sun != null && !sun.Available ? "bad" : "warn",
                 capture != null ? "Can't capture the screen: fix it in Settings → Linux setup."
+                : update ? "Sunshine needs an update for streams to start reliably: Settings → Linux setup → Update Sunshine."
                 : sun != null && !sun.Available ? (Platform.IsLinux ? "Sunshine isn't installed: see Settings → Linux setup." : "Sunshine's files are missing: download DS-XIV Desktop again.")
                 : "Sunshine, port " + core.SunshinePort + ": " + (sun?.Status ?? "-"));
 
@@ -505,7 +507,7 @@ namespace DsxivDesktop.Ui
         string screenKey;
         StatusLine lxSunshine, lxPad, lxCapture, lxFirewall;
         Button lxFirewallFix;
-        Button lxPadFix, lxCaptureFix, lxInstall;
+        Button lxPadFix, lxCaptureFix, lxInstall, lxUpdate;
         string installing; // the Sunshine install's progress, while it runs
 
         static Control SettingRow(string title, string detail, Control control)
@@ -560,6 +562,9 @@ namespace DsxivDesktop.Ui
                 lxSunshine = new StatusLine("Stream server (Sunshine)");
                 lxInstall = B("Install Sunshine", InstallSunshine, "primary");
                 lxSunshine.Actions.Children.Add(lxInstall);
+                lxUpdate = B("Update Sunshine", UpdateSunshine, "primary");
+                lxUpdate.IsVisible = false;
+                lxSunshine.Actions.Children.Add(lxUpdate);
                 lxSunshine.Actions.Children.Add(B("Search", SearchSunshine));
                 lxSunshine.Actions.Children.Add(B("Choose...", ChooseSunshine));
                 lxPad = new StatusLine("Virtual controller");
@@ -663,6 +668,22 @@ namespace DsxivDesktop.Ui
                 await Dialogs.Alert(this, "Sunshine couldn't be installed", err + "\n\nCheck the internet connection and try again.");
         }
 
+        /// <summary>installs Sunshine's fixed build (see SunshineInstall.FixedBuild) and restarts Sunshine on it</summary>
+        async void UpdateSunshine()
+        {
+            if (installing != null) return;
+            installing = "Updating Sunshine...";
+            lxUpdate.IsEnabled = false;
+            RefreshSettings();
+            var progress = new Progress<string>(t => { installing = t; RefreshSettings(); });
+            var err = await core.UpdateSunshine(progress);
+            installing = null;
+            lxUpdate.IsEnabled = true;
+            Refresh();
+            if (err != null)
+                await Dialogs.Alert(this, "Sunshine couldn't be updated", err + "\n\nCheck the internet connection and try again.");
+        }
+
         async void FixCapture()
         {
             lxCaptureFix.IsEnabled = false;
@@ -738,8 +759,12 @@ namespace DsxivDesktop.Ui
             if (!Platform.IsLinux) return;
             var sun = core.Sunshine;
             bool have = sun != null && sun.Available;
-            lxInstall.IsVisible = !have || installing != null;
+            bool needsUpdate = have && core.SunshineNeedsUpdate;
+            lxInstall.IsVisible = !have || (installing != null && !needsUpdate);
+            lxUpdate.IsVisible = needsUpdate;
             if (installing != null) lxSunshine.Set("warn", installing);
+            else if (needsUpdate) lxSunshine.Set("bad", Paths.SunshineLabel(core.Files.Exe) + " " + core.SunshineVersion()
+                + " has a bug that can stop streams from starting. Click Update Sunshine (" + SunshineInstall.FixedBuild + ", fixed).");
             else lxSunshine.Set(have ? (sun.Running ? "good" : "warn") : "bad",
                 have ? Paths.SunshineLabel(core.Files.Exe) + " · " + sun.Status : "Not installed. Click Install Sunshine: DS-XIV Desktop downloads and sets it up.");
             var p = Core.PadDriver;

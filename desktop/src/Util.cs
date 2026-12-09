@@ -203,6 +203,26 @@ namespace DsxivDesktop
                 || (!string.IsNullOrEmpty(home) && Directory.Exists(Path.Combine(home, ".local/share/flatpak/app", id, "current")));
         }
 
+        /// <summary>true if this branch of a Flatpak app is installed, for the PC or the user (any architecture)</summary>
+        public static bool FlatpakBranchInstalled(string id, string branch)
+        {
+            if (string.IsNullOrEmpty(id)) return false;
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (var root in new[] { "/var/lib/flatpak/app", string.IsNullOrEmpty(home) ? null : Path.Combine(home, ".local/share/flatpak/app") })
+            {
+                if (root == null) continue;
+                try
+                {
+                    var app = Path.Combine(root, id);
+                    if (!Directory.Exists(app)) continue;
+                    foreach (var arch in Directory.GetDirectories(app))
+                        if (Path.GetFileName(arch) != "current" && Directory.Exists(Path.Combine(arch, branch, "active"))) return true;
+                }
+                catch (Exception) { }
+            }
+            return false;
+        }
+
         /// <summary>the Flatpak id of a "flatpak:" path, else null</summary>
         public static string FlatpakId(string exe) =>
             exe != null && exe.StartsWith(Settings.FlatpakPrefix, StringComparison.Ordinal) ? exe.Substring(Settings.FlatpakPrefix.Length) : null;

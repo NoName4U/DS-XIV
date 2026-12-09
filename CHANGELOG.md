@@ -2,6 +2,16 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.10] - 2026-12-09
+
+### DS-XIV Desktop on Linux
+- **Found the real cause of streams failing on the Steam Deck** ("No video received from host", "Failed to start FINAL FANTASY XIV (error 0)", then Sunshine crashing with "Hang detected"). It's a bug in Flathub's Sunshine (2026.914): Sunshine asks the desktop for the screen and only then starts listening for the answer. Since 0.8.6, KDE answers right away (no prompt), so the answer can come before Sunshine listens, and Sunshine then waits forever. That's why it failed at random, sometimes on the first stream. Sunshine fixed this in November, but Flathub doesn't have that version yet.
+- **New: Update Sunshine.** When DS-XIV Desktop sees a Sunshine with this bug, Home says so, and Settings → Linux setup has an **Update Sunshine** button. It installs Sunshine's own build 2026.1209.32134 (which has the fix) for your user, with no password, and DS-XIV Desktop uses it from then on. Flathub's Sunshine stays installed and untouched. Your pairing and settings carry over.
+- With the fixed Sunshine, DS-XIV Desktop no longer restarts Sunshine after each stream (the 0.8.8 workaround, which didn't fix this).
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.8.9] - 2026-12-09
 
 ### On the handheld
