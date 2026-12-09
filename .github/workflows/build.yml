@@ -40,7 +40,16 @@ jobs:
           go-version-file: net/go.mod
           cache-dependency-path: net/go.sum
 
+      # the library only changes with net/: reuse the last build of it (saves about 3 minutes)
+      - name: Reuse the Play anywhere library
+        id: aar
+        uses: actions/cache@v4
+        with:
+          path: android/app/libs/dsxivnet.aar
+          key: dsxivnet-aar-${{ hashFiles('net/**', '.github/workflows/build.yml') }}
+
       - name: Build the Play anywhere library (gomobile)
+        if: steps.aar.outputs.cache-hit != 'true'
         working-directory: net
         run: |
           go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
