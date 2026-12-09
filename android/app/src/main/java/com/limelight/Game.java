@@ -712,6 +712,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             e.printStackTrace();
         }
 
+        // DS-XIV: to close the PC's stream session when the stream ends (see stopConnection)
+        try {
+            dsxivHttp = new NvHTTP(new ComputerDetails.AddressTuple(host, port), httpsPort, uniqueId, serverCert,
+                    PlatformBinding.getCryptoProvider(this));
+        } catch (Exception e) {
+            dsxivHttp = null;
+        }
+
         if (appId == StreamConfiguration.INVALID_APP_ID) {
             finish();
             return;
@@ -2670,6 +2678,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 public void run() {
                     try {
                         conn.stop();
+                        quitPcSession();
                     } finally {
                         synchronized (DSXIV_STOP_LOCK) {
                             dsxivStopsRunning--;
@@ -2681,6 +2690,27 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }.start();
         }
     }
+
+    /**
+     * DS-XIV: ending a stream also ends its session on the PC. Moonlight only disconnects, leaving the session to "Resume";
+     * with DS-XIV there's nothing to keep (FFXIV keeps running either way; DS-XIV Desktop closes it later), and resuming
+     * failed on the Steam Deck ("Failed to start FINAL FANTASY XIV (error 0)", reported 2026-12-09). The next tap starts
+     * fresh.
+     */
+    private void quitPcSession() {
+        NvHTTP http = dsxivHttp;
+        if (http == null) {
+            return;
+        }
+        try {
+            http.quitApp();
+            LimeLog.info("DS-XIV: ended the stream's session on the PC");
+        } catch (Exception e) {
+            LimeLog.info("DS-XIV: ending the session on the PC: " + e);
+        }
+    }
+
+    private NvHTTP dsxivHttp;
 
     // DS-XIV: a stream's shutdown, tracked so a monitor switch waits for it. Restarting the PC's stream server
     // while the old stream is still shutting down can hang that shutdown, and Moonlight starts no new stream

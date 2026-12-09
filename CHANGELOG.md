@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.9] - 2026-12-09
+
+### On the handheld
+- **Ending a stream now really ends it.** Before, End only disconnected the handheld and left the stream's session open on the PC, so the app offered "Resume". On a Steam Deck, resuming failed ("Failed to start FINAL FANTASY XIV (error 0)"). Now the session on the PC ends with the stream, and the next tap starts a fresh one. FFXIV itself keeps running on the PC as before (DS-XIV Desktop closes it a few minutes later, or use "End and close FFXIV").
+
+### DS-XIV Desktop
+- No changes, only the version number.
+
 ## [0.8.8] - 2026-12-09
 
 ### DS-XIV Desktop on Linux
