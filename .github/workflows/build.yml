@@ -121,7 +121,7 @@ jobs:
 
   release:
     needs: [android, desktop]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -155,11 +155,10 @@ jobs:
             echo "- **DS-XIV-Desktop-(version).zip**: unzip on the PC (keep the folder together) and run DSXIVDesktop.exe."
           }
           { cat section.md; downloads; } > notes.md
-          { echo "Newest build of the \`${GITHUB_REF_NAME}\` branch (commit ${GITHUB_SHA::7}), version $VER. What this version adds:"; echo; cat section.md; downloads; } > test-notes.md
           cat notes.md
 
       # Each version gets its own release, made once and never deleted or replaced.
-      # Later pushes with the same version only update the test build below.
+      # Later pushes with the same version change nothing here (their builds stay on the Actions run).
       - name: Publish the version's release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -174,13 +173,8 @@ jobs:
             gh release create "v$VER" out/* --target "$GITHUB_SHA" --title "DS-XIV $VER" --notes-file notes.md
           fi
 
-      # "test-build" always holds the newest build of a branch, so it is replaced on every push.
-      # The numbered releases above keep every version.
-      - name: Update the test build release
-        if: startsWith(github.ref, 'refs/heads/')
+      # There used to be a "test-build" pre-release, replaced on every push; it's gone now. Removes it if it's still there.
+      - name: Remove the old test build release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete test-build --cleanup-tag --yes || true
-          gh release create test-build out/* --prerelease --target "$GITHUB_SHA" \
-            --title "Test build (${GITHUB_REF_NAME})" --notes-file test-notes.md
+        run: gh release delete test-build --cleanup-tag --yes || true

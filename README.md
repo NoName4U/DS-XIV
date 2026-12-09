@@ -44,11 +44,12 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 - **A Windows 10 or 11 PC** with FFXIV installed. Nothing else to install: DS-XIV Desktop brings its own streaming server. A graphics card from the last several years (NVIDIA, AMD or Intel) handles the video.
 - **An Android device**: a dual-screen handheld like the Retroid Pocket Duo, or any phone (Android 5.0 or newer).
 - **For the companion screen:** [XIVLauncher](https://goatcorp.github.io/) with Dalamud and the [XIV Duo](https://github.com/NoName4U/XIV-Duo) plugin. The stream itself works without them.
+- **For the controller:** the **ViGEmBus** driver on the PC (DS-XIV Desktop tells you if it's missing and links it). It lets the PC see the handheld's controller as an Xbox controller. Its author has retired it, but it still works on Windows 10 and 11, and the streaming server DS-XIV uses needs it.
 - **For Play anywhere:** a free [Tailscale](https://tailscale.com/) account (a Google, Microsoft, Apple or GitHub login works).
 
 ## Set up the PC (once)
 
-1. Download **DS-XIV-Desktop-(version).zip** from the [latest release](../../releases) (or the [test build](../../releases/tag/test-build)), unzip it somewhere permanent, and run **DSXIVDesktop.exe**. Windows may warn because it isn't signed: **More info → Run anyway**.
+1. Download **DS-XIV-Desktop-(version).zip** from the [latest release](https://github.com/NoName4U/DS-XIV/releases/latest), unzip it somewhere permanent, and run **DSXIVDesktop.exe**. Windows may warn because it isn't signed: **More info → Run anyway**.
 2. When Windows Firewall asks about **DSXIVDesktop** or **sunshine**, allow **Private networks**.
 3. In DS-XIV Desktop's **Settings**, pick how FFXIV starts (**Steam** is the default) and, if FFXIV opens on a monitor other than your main one, pick that monitor under **Stream this monitor**.
 4. If DS-XIV Desktop says the **ViGEmBus** controller driver is missing, install it from its link. Without it the controller doesn't work in game.
@@ -141,7 +142,7 @@ DS-XIV Desktop uses TCP 11438 (the app's link) and UDP 11439 (finding the PC on 
 
 ## Building
 
-GitHub Actions builds both programs on every push (`.github/workflows/build.yml`). Each version (the app's `versionName`) gets its own release, **DS-XIV x.y.z**, made the first time that version is built and never deleted. The **test-build** pre-release is replaced on every push, so it always holds the newest build. Release notes come from that version's section of [CHANGELOG.md](CHANGELOG.md).
+GitHub Actions builds both programs on every push (`.github/workflows/build.yml`); each run keeps its build as a download on the run's page. On `main`, each version (the app's `versionName`) gets its own release, **DS-XIV x.y.z**, made the first time that version is built and never deleted. Release notes come from that version's section of [CHANGELOG.md](CHANGELOG.md).
 
 ```bash
 # Android: JDK 21 and the Android SDK (platform 37, NDK 29.0.14206865)
