@@ -52,7 +52,9 @@ namespace DsxivDesktop
                 new("system_tray", "disabled"),
                 new("notify_pre_releases", "disabled"),
                 new("install_steam_audio_drivers", "disabled"),
-                new("hevc_mode", "0"),
+                // Linux with AMD graphics (the Steam Deck): H.264 only. HEVC from VA-API there showed broken, blocky
+                // video on phones where H.264 is clean (reported 2026-12-09). 0: Sunshine offers what the encoder can.
+                new("hevc_mode", OperatingSystem.IsLinux() && LinuxAmdGraphics() ? "1" : "0"),
                 new("av1_mode", "0"),
                 new("min_log_level", "2"),
                 new("file_state", P(State)),
@@ -77,6 +79,25 @@ namespace DsxivDesktop
             foreach (var p in kv) sb.Append(p.Key).Append(" = ").Append(p.Value).Append('\n');
             File.WriteAllText(Conf, sb.ToString(), new UTF8Encoding(false));
             File.WriteAllText(Apps, AppsJson(), new UTF8Encoding(false));
+        }
+
+        /// <summary>Linux: the PC's graphics are AMD (a vendor 0x1002 card and no NVIDIA one).</summary>
+        static bool LinuxAmdGraphics()
+        {
+            bool amd = false, nvidia = false;
+            try
+            {
+                foreach (var dir in Directory.GetDirectories("/sys/class/drm", "card*"))
+                {
+                    var f = Path.Combine(dir, "device", "vendor");
+                    if (!File.Exists(f)) continue;
+                    var v = File.ReadAllText(f).Trim().ToLowerInvariant();
+                    if (v == "0x1002") amd = true;
+                    else if (v == "0x10de") nvidia = true;
+                }
+            }
+            catch { }
+            return amd && !nvidia;
         }
 
         /// <summary>

@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.3] - 2026-12-09
+
+### DS-XIV Desktop on Linux
+- **Fixed: blocky, colorful patches in the video from a Steam Deck** (or another Linux PC with AMD graphics). Its HEVC video broke up on the phone, and H.264 was clean, so DS-XIV Desktop now has Sunshine send H.264 on these PCs. No setting to change on the handheld. Windows and NVIDIA PCs are unchanged.
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.8.2] - 2026-12-09
 
 ### DS-XIV Desktop on Linux
