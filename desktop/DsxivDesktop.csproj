@@ -1,38 +1,45 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- DS-XIV Desktop: the Windows half of DS-XIV. GPL-3.0, like the rest of the repository. -->
+  <!-- DS-XIV Desktop: the PC half of DS-XIV, for Windows and Linux. GPL-3.0, like the rest of the repository. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <!-- .NET Framework 4.8 is part of Windows 10 (1903+) and 11, so nothing else needs installing. -->
-    <TargetFramework>net48</TargetFramework>
-    <LangVersion>10</LangVersion>
+    <!-- .NET 10: the long-term support release (security fixes until November 2028). Releases carry the runtime
+         inside (self-contained), so nothing needs installing. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>DSXIVDesktop</AssemblyName>
     <RootNamespace>DsxivDesktop</RootNamespace>
-    <Version>0.6.2</Version>
+    <Version>0.7.0</Version>
     <Product>DS-XIV Desktop</Product>
     <Copyright>DS-XIV contributors, GPL-3.0</Copyright>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- the DS-XIV logo (from the logo kit in assets/branding) -->
     <ApplicationIcon>assets\dsxiv.ico</ApplicationIcon>
-    <PlatformTarget>AnyCPU</PlatformTarget>
-    <Prefer32Bit>false</Prefer32Bit>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- one program file per platform; native libraries unpack beside it at start -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="System.Windows.Forms" />
-    <Reference Include="System.Drawing" />
-    <Reference Include="System.Web.Extensions" />
-    <Reference Include="System.Net.Http" />
-    <Reference Include="System.Security" />
-    <Reference Include="System.IO.Compression" />
-    <Reference Include="System.IO.Compression.FileSystem" />
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+    <!-- Windows: the stream server's login is kept with DPAPI (this Windows account only) -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="assets\dsxiv.ico" LogicalName="DsxivDesktop.dsxiv.ico" />
+    <AvaloniaResource Include="assets\dsxiv.ico" />
+    <AvaloniaResource Include="assets\logo-mark.png" />
+    <AvaloniaResource Include="assets\lockup.png" />
   </ItemGroup>
   <ItemGroup>
-    <!-- lets the project build anywhere (Linux CI included), not only where the 4.8 targeting pack is installed -->
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Compile Remove="tests\**" />
   </ItemGroup>
 </Project>

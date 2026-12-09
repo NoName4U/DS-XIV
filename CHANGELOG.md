@@ -2,6 +2,22 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.7.0] - 2026-12-09
+
+### DS-XIV Desktop for Linux
+- **DS-XIV Desktop now runs on Linux too:** download **DS-XIV-Desktop-Linux-0.7.0.tar.gz**, extract it and run **DSXIVDesktop**. It does the same things as on Windows: pairing, starting and closing FFXIV, picking the monitor, the one-time password, Play anywhere and self-updating.
+- **It uses the Sunshine your distribution installs** (or an AppImage you pick) and runs its own copy, with its own settings and ports. Your own Sunshine setup is left alone.
+- **A new Linux setup card** in Settings checks what streaming needs and fixes it with one click and your password: the virtual controller (a udev rule for `/dev/uinput`) and screen capture.
+- **FFXIV starts through Steam (Proton) or XIVLauncher.Core**, including its Flatpak. The one-time password works with XIVLauncher.Core like on Windows.
+
+### A new window, on both Windows and Linux
+- **DS-XIV Desktop has been redesigned:** a dark window in DS-XIV's colors, with the logo, a sidebar and four pages: **Home** (the pairing code and a status list with colored lights), **Play anywhere**, **Settings** and **Updates**.
+- Problems now show a **Fix** or **Get the driver** button right next to them.
+
+### Under the hood
+- **DS-XIV Desktop moved to .NET 10** (supported with security fixes until November 2028) and the cross-platform Avalonia toolkit. Each download now carries its own runtime, so there's still nothing extra to install. The download is bigger as a result (about 40 MB).
+- **Updating from 0.6 works as usual:** click **Update to 0.7.0**. Settings and paired devices are kept.
+
 ## [0.6.2] - 2026-12-09
 
 ### New logo

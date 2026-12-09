@@ -8,23 +8,23 @@
 Play **Final Fantasy XIV** on a dual-screen Android handheld (made with the **Retroid Pocket Duo** in mind): the game streams from your PC to one screen, and a companion with hotbars, map, chat, party and more fills the other. Two programs:
 
 - **DS-XIV** (Android): the stream and the companion, in one app.
-- **DS-XIV Desktop** (Windows): the streaming server, pairing, starting and closing the game, and away-from-home access. Nothing else to install or configure for streaming.
+- **DS-XIV Desktop** (Windows and Linux): the streaming server, pairing, starting and closing the game, and away-from-home access. On Windows there's nothing else to install for streaming; on Linux it uses your distribution's Sunshine.
 
 ```text
 PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game screen
     FFXIV + XIV Duo plugin ─────────── companion ──▶ DS-XIV: companion screen
 ```
 
-**[Download the latest release](https://github.com/NoName4U/DS-XIV/releases/latest)**: **DS-XIV-(version).apk** for the handheld or phone, and **DS-XIV-Desktop-(version).zip** for the PC.
+**[Download the latest release](https://github.com/NoName4U/DS-XIV/releases/latest)**: **DS-XIV-(version).apk** for the handheld or phone, and **DS-XIV-Desktop-(version).zip** for a Windows PC or **DS-XIV-Desktop-Linux-(version).tar.gz** for a Linux PC.
 
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.6.2, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.7.0, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself, and the Linux version is new: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## Contents
 
-[What it does](#what-it-does) · [What you need](#what-you-need) · [Set up the PC](#set-up-the-pc-once) · [Set up the handheld](#set-up-the-handheld-or-phone-once) · [Updating](#updating) · [Playing away from home](#playing-away-from-home) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Building](#building) · [Credits](#credits-and-license)
+[What it does](#what-it-does) · [What you need](#what-you-need) · [Set up the PC](#set-up-the-pc-once) · [Linux PC](#on-a-linux-pc) · [Set up the handheld](#set-up-the-handheld-or-phone-once) · [Updating](#updating) · [Playing away from home](#playing-away-from-home) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Building](#building) · [Credits](#credits-and-license)
 
 ## What it does
 
@@ -42,9 +42,10 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 ## What you need
 
 - **A Windows 10 or 11 PC** with FFXIV installed. Nothing else to install: DS-XIV Desktop brings its own streaming server. A graphics card from the last several years (NVIDIA, AMD or Intel) handles the video.
+- **Or a Linux PC** (x64) running FFXIV through Steam (Proton) or XIVLauncher.Core, with [Sunshine](https://github.com/LizardByte/Sunshine) installed from your distribution. See [On a Linux PC](#on-a-linux-pc).
 - **An Android device**: a dual-screen handheld like the Retroid Pocket Duo, or any phone (Android 5.0 or newer).
 - **For the companion screen:** [XIVLauncher](https://goatcorp.github.io/) with Dalamud and the [XIV Duo](https://github.com/NoName4U/XIV-Duo) plugin. The stream itself works without them.
-- **For the controller:** the **ViGEmBus** driver on the PC (DS-XIV Desktop tells you if it's missing and links it). It lets the PC see the handheld's controller as an Xbox controller. Its author has retired it, but it still works on Windows 10 and 11, and the streaming server DS-XIV uses needs it.
+- **For the controller (Windows):** the **ViGEmBus** driver on the PC (DS-XIV Desktop tells you if it's missing and links it). It lets the PC see the handheld's controller as an Xbox controller. Its author has retired it, but it still works on Windows 10 and 11, and the streaming server DS-XIV uses needs it.
 - **For Play anywhere:** a free [Tailscale](https://tailscale.com/) account (a Google, Microsoft, Apple or GitHub login works).
 
 ## Set up the PC (once)
@@ -56,9 +57,21 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 5. **XIVLauncher:** turn on **Log in automatically**. If your account uses a one-time password, also turn on **Enable XL Authenticator app/OTP macro support**.
 6. **XIV Duo plugin** (for the companion): install it in game from its plugin repository; see the [XIV Duo README](https://github.com/NoName4U/XIV-Duo#install).
 
-**Play anywhere** (optional, for away from home): in DS-XIV Desktop's **Play anywhere** section, click **Set up** and sign in with a free Tailscale account (Google, Microsoft, Apple or GitHub logins work). Then do the handheld's part below.
+**Play anywhere** (optional, for away from home): in DS-XIV Desktop's **Play anywhere** page, click **Set up** and sign in with a free Tailscale account (Google, Microsoft, Apple or GitHub logins work). Then do the handheld's part below.
 
-DS-XIV Desktop lives in the tray. Tick **Start DS-XIV Desktop with Windows** so it's always ready.
+DS-XIV Desktop lives in the tray. Turn on **Start DS-XIV Desktop with Windows** in Settings so it's always ready.
+
+### On a Linux PC
+
+1. Install **Sunshine** from your distribution or its [releases page](https://github.com/LizardByte/Sunshine/releases) (.deb, .rpm, Arch package or Flatpak). Don't set it up: DS-XIV Desktop runs its own copy with its own settings and ports, and leaves yours alone. An AppImage works too: pick it under **Settings → Linux setup → Choose**.
+2. Download **DS-XIV-Desktop-Linux-(version).tar.gz**, extract it somewhere permanent (for example `~/Applications`), and run **DSXIVDesktop**. It adds itself to your app menu.
+3. In **Settings → Linux setup**, click **Fix** next to anything red. Each asks for your password once:
+   - **Virtual controller** lets the handheld's controller work in game (a udev rule for `/dev/uinput`).
+   - **Screen capture** lets Sunshine capture the screen, if it can't yet.
+4. Pick how FFXIV starts: **Steam** (Proton) or **XIVLauncher** (XIVLauncher.Core; its Flatpak works too). The one-time password works with XIVLauncher.Core the same way.
+5. If you use a firewall (ufw, firewalld), allow TCP 11438 and the stream ports from your home network ([Ports](#ports)), or use Play anywhere.
+
+The rest is the same as on Windows. The tray icon needs a desktop with a tray (KDE, Cinnamon, XFCE; GNOME needs the AppIndicator extension); without one, closing the window quits.
 
 ## Set up the handheld or phone (once)
 
@@ -72,7 +85,7 @@ DS-XIV Desktop lives in the tray. Tick **Start DS-XIV Desktop with Windows** so 
 
 No uninstalling or unzipping again:
 
-- **DS-XIV Desktop:** when a new version is out, it shows a tray notification and an **Update to x.y.z** button in its **Updates** section. Click it: it downloads, swaps its files and restarts by itself. Settings and paired devices are kept. Keep the DS-XIV-Desktop folder somewhere you own (not Program Files) so it can update itself.
+- **DS-XIV Desktop:** when a new version is out, it shows a tray notification and an **Update to x.y.z** button in its **Updates** page. Click it: it downloads, swaps its files and restarts by itself. Settings and paired devices are kept. Keep the DS-XIV-Desktop folder somewhere you own (not Program Files) so it can update itself.
 - **DS-XIV on the handheld:** it offers the update when you open it, or use **Settings > DS-XIV companion > Check for updates**. It installs over the old version and keeps your settings. The first time, Android asks you to allow DS-XIV to install apps.
 
 Update both together: each release has both programs with the same version number. Every version stays on the [releases page](https://github.com/NoName4U/DS-XIV/releases), with what it changed.
@@ -138,7 +151,7 @@ Update both together: each release has both programs with the same version numbe
 
 ## Ports
 
-DS-XIV Desktop uses TCP 11438 (the app's link) and UDP 11439 (finding the PC on Wi-Fi). Its Sunshine uses base port 50989 (TCP 50984, 50989, 50990, 51010; UDP 50998-51000), or the next free base if that's taken, away from the ports a separately installed Sunshine or Apollo uses. The XIV Duo plugin uses 11436. With the router (UPnP) option on, the router is asked to forward these. **Play anywhere** needs no open ports: its helper (`dsxiv-net.exe`) makes these same ports reachable on your tailnet only, and the app opens them on the handheld's 127.0.0.1.
+DS-XIV Desktop uses TCP 11438 (the app's link) and UDP 11439 (finding the PC on Wi-Fi). Its Sunshine uses base port 50989 (TCP 50984, 50989, 50990, 51010; UDP 50998-51000), or the next free base if that's taken, away from the ports a separately installed Sunshine or Apollo uses. The XIV Duo plugin uses 11436. With the router (UPnP) option on, the router is asked to forward these. **Play anywhere** needs no open ports: its helper (`dsxiv-net`) makes these same ports reachable on your tailnet only, and the app opens them on the handheld's 127.0.0.1.
 
 ## Building
 
@@ -150,14 +163,16 @@ cd android && ./gradlew assembleNonRootRelease
 ```
 
 ```bash
-# DS-XIV Desktop: any .NET SDK 6+ (Linux works too)
-dotnet build desktop/DsxivDesktop.csproj -c Release
+# DS-XIV Desktop: the .NET 10 SDK, on Windows or Linux. One self-contained program per platform:
+dotnet publish desktop/DsxivDesktop.csproj -c Release -r win-x64 -o build/win
+dotnet publish desktop/DsxivDesktop.csproj -c Release -r linux-x64 -o build/linux
 ```
 
 ```bash
 # Play anywhere (Go, net/): tests, the PC helper, and the Android library the app needs in android/app/libs
 cd net && go test ./...
 GOOS=windows GOARCH=amd64 go build -tags ts_omit_logtail -ldflags "-H windowsgui -s -w" -o dsxiv-net.exe ./cmd/dsxiv-net
+GOOS=linux GOARCH=amd64 go build -tags ts_omit_logtail -ldflags "-s -w" -o dsxiv-net ./cmd/dsxiv-net
 gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 21 -javapkg com.limelight.dsxiv \
   -tags ts_omit_logtail -o ../android/app/libs/dsxivnet.aar ./dsxivnet
 ```
@@ -173,7 +188,8 @@ The DS XIV logo (the two screens and the crystal cluster) and its files are in [
 DS-XIV is licensed under the **GNU GPL v3.0** (see [LICENSE](LICENSE)).
 
 - [Moonlight for Android](https://github.com/moonlight-stream/moonlight-android) (GPL-3.0), the base of the Android app, with moonlight-common-c, ENet, nanors, OpenSSL and Opus.
-- [Sunshine](https://github.com/LizardByte/Sunshine) (GPL-3.0), bundled unmodified with DS-XIV Desktop.
+- [Sunshine](https://github.com/LizardByte/Sunshine) (GPL-3.0), bundled unmodified with DS-XIV Desktop for Windows; on Linux, the distribution's.
+- [Avalonia](https://github.com/AvaloniaUI/Avalonia) (MIT), DS-XIV Desktop's window on both platforms, and the [Inter](https://github.com/rsms/inter) font (OFL).
 - [DS Forever](https://github.com/Jreese702/DS-Forever) (GPL-3.0), the WoW Forever app that inspired DS-XIV; DS-XIV Desktop runs its private Sunshine the way DS Forever Desktop does.
 - [Tailscale](https://github.com/tailscale/tailscale) (BSD-3-Clause), built into both programs for Play anywhere (tsnet). Tailscale is a trademark of Tailscale Inc.; DS-XIV isn't affiliated with it.
 - [XIV Duo](https://github.com/NoName4U/XIV-Duo) (MIT), whose plugin and web app the companion shows, itself based on [Thor XIV Companion](https://github.com/PhyroPhyro/thor-xiv-companion) by phyro.

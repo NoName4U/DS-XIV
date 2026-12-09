@@ -6,7 +6,6 @@ using System.Net;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32;
 
 namespace DsxivDesktop
 {
@@ -48,7 +47,7 @@ namespace DsxivDesktop
         {
             Log.I("DS-XIV Desktop " + Version + " starting");
             Settings = Settings.Load();
-            Files = new SunshineFiles { ExeDir = Paths.SunshineDir() };
+            Files = new SunshineFiles { Exe = Paths.SunshineExe(Settings.SunshinePath) };
             Game = new Game(() => Settings);
             Game.Changed += Raise;
 
@@ -173,18 +172,50 @@ namespace DsxivDesktop
             });
         }
 
-        /// <summary>"ok", "missing" or "unknown": Sunshine's virtual controller needs the ViGEmBus driver</summary>
-        public static string PadDriver
+        /// <summary>"ok", "missing" or "unknown": the virtual controller (Windows: the ViGEmBus driver; Linux: /dev/uinput)</summary>
+        public static string PadDriver => Platform.ControllerStatus();
+
+        /// <summary>Linux: the controller can be fixed from the window (a system password prompt)</summary>
+        public static Task<string> FixController() => Platform.RunAsAdmin(Platform.ControllerFixScript);
+
+        /// <summary>
+        /// Linux: a reason the stream server can't capture the screen, from its log, or null. KMS capture (KDE and GNOME on
+        /// Wayland, the Steam Deck) needs the CAP_SYS_ADMIN capability on Sunshine's program, which its packages usually set.
+        /// </summary>
+        public string CaptureProblem()
         {
-            get
+            if (OperatingSystem.IsWindows() || Files?.Exe == null) return null;
+            try
             {
-                try
-                {
-                    using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\ViGEmBus"))
-                        return k != null ? "ok" : "missing";
-                }
-                catch (Exception) { return "unknown"; }
+                if (!File.Exists(Files.LogFile)) return null;
+                string log;
+                using (var fs = new FileStream(Files.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var r = new StreamReader(fs)) log = r.ReadToEnd();
+                if (log.Contains("CAP_SYS_ADMIN") || log.Contains("Unable to initialize capture method")
+                    || log.Contains("Couldn't find any working display") || log.Contains("Failed to gain"))
+                    return "The stream server can't capture the screen: it needs permission to (Linux's CAP_SYS_ADMIN).";
             }
+            catch (Exception) { }
+            return null;
+        }
+
+        /// <summary>Linux: gives Sunshine's program the capture permission, then restarts it.</summary>
+        public async Task<string> FixCapture()
+        {
+            var exe = Files?.Exe;
+            if (exe == null) return "Sunshine isn't installed.";
+            string real;
+            try { real = new FileInfo(exe).ResolveLinkTarget(true)?.FullName ?? exe; } catch (Exception) { real = exe; }
+            var err = await Platform.RunAsAdmin("setcap cap_sys_admin+p '" + real.Replace("'", "'\\''") + "'").ConfigureAwait(false);
+            if (err == null)
+            {
+                Log.I("gave the stream server the screen capture permission");
+                Sunshine.Stop();
+                try { File.Delete(Files.LogFile); } catch (Exception) { }
+                Sunshine.MarkHealthy();
+                Sunshine.Start();
+            }
+            return err;
         }
 
         Dictionary<string, object> Info()

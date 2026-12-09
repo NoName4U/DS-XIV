@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,6 +13,14 @@ namespace DsxivDesktop
     {
         /// <summary>the game's own process, whichever launcher started it</summary>
         public const string ProcessName = "ffxiv_dx11";
+
+        /// <summary>FFXIV's processes. On Linux it runs under Wine or Proton, where its process is "ffxiv_dx11.exe".</summary>
+        public static Process[] Processes()
+        {
+            var ps = Process.GetProcessesByName(ProcessName);
+            if (OperatingSystem.IsWindows()) return ps;
+            return ps.Concat(Process.GetProcessesByName(ProcessName + ".exe")).ToArray();
+        }
         /// <summary>XIVLauncher's "XL Authenticator app/OTP macro support" listens here, on this PC only</summary>
         const string OtpUrl = "http://127.0.0.1:4646/ffxivlauncher/";
 
@@ -42,7 +49,7 @@ namespace DsxivDesktop
             {
                 try
                 {
-                    var ps = Process.GetProcessesByName(ProcessName);
+                    var ps = Processes();
                     foreach (var p in ps) p.Dispose();
                     return ps.Length > 0;
                 }
@@ -82,7 +89,7 @@ namespace DsxivDesktop
                     case Settings.LaunchOfficial:
                         return StartExe(s.OfficialLauncherPath, "the official launcher");
                     default:
-                        Process.Start(new ProcessStartInfo(Settings.SteamUri) { UseShellExecute = true })?.Dispose();
+                        Platform.Open(Settings.SteamUri);
                         Say("started through Steam");
                         return "started";
                 }
@@ -97,13 +104,30 @@ namespace DsxivDesktop
 
         string StartExe(string path, string what)
         {
+            // Linux: XIVLauncher's Flatpak
+            if (path != null && path.StartsWith(Settings.FlatpakPrefix, StringComparison.Ordinal))
+            {
+                var flatpak = Platform.FindOnPath("flatpak");
+                if (flatpak == null)
+                {
+                    lock (gate) lastLaunch = DateTime.MinValue;
+                    Say("Flatpak isn't installed, so XIVLauncher's Flatpak can't start");
+                    return "error: flatpak not found";
+                }
+                var psi = new ProcessStartInfo(flatpak) { UseShellExecute = false };
+                psi.ArgumentList.Add("run");
+                psi.ArgumentList.Add(path.Substring(Settings.FlatpakPrefix.Length));
+                Process.Start(psi)?.Dispose();
+                Say("started with " + what);
+                return "started";
+            }
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
                 lock (gate) lastLaunch = DateTime.MinValue;
                 Say(what + " not found at " + path);
                 return "error: " + what + " not found";
             }
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) })?.Dispose();
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = OperatingSystem.IsWindows(), WorkingDirectory = Path.GetDirectoryName(path) })?.Dispose();
             Say("started with " + what);
             return "started";
         }
@@ -122,13 +146,13 @@ namespace DsxivDesktop
             string error = null;
             try
             {
-                var procs = Process.GetProcessesByName(ProcessName);
+                var procs = Processes();
                 if (procs.Length == 0) { Say("not running"); return null; }
                 foreach (var p in procs)
                 {
                     using (p)
                     {
-                        try { p.CloseMainWindow(); } catch (Exception) { }
+                        Platform.AskToClose(p);
                         if (p.WaitForExit(4000)) continue;
                         try
                         {
@@ -207,7 +231,7 @@ namespace DsxivDesktop
             }
             if (!Running) return;
             // someone is playing at the PC itself: leave the game alone
-            if (LastInputUtc() > streamEndedUtc.AddSeconds(5))
+            if (Platform.LastInputUtc() > streamEndedUtc.AddSeconds(5))
             {
                 Say("stream ended, but the PC is in use: FFXIV stays open");
                 return;
@@ -239,6 +263,7 @@ namespace DsxivDesktop
         /// <summary>XIVLauncher's "Enable XL Authenticator app/OTP macro support": true, false, or null if XIVLauncher's settings weren't found</summary>
         public static bool? OtpServerEnabled()
         {
+            if (!OperatingSystem.IsWindows()) return LinuxOtpServerEnabled();
             try
             {
                 var f = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher", "launcherConfigV3.json");
@@ -248,6 +273,29 @@ namespace DsxivDesktop
                 return m.Success ? (bool?)string.Equals(m.Groups[1].Value, "true", StringComparison.OrdinalIgnoreCase) : null;
             }
             catch (Exception) { return null; }
+        }
+
+        /// <summary>XIVLauncher.Core (Linux) keeps the same setting as IsOtpServer in launcher.ini (native or Flatpak install)</summary>
+        static bool? LinuxOtpServerEnabled()
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (var f in new[]
+            {
+                Path.Combine(home, ".xlcore", "launcher.ini"),
+                Path.Combine(home, ".var", "app", "dev.goats.xivlauncher", "data", "xlcore", "launcher.ini"),
+            })
+            {
+                try
+                {
+                    if (!File.Exists(f)) continue;
+                    var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(f), @"^\s*IsOtpServer\s*=\s*(true|false)",
+                        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Multiline);
+                    if (m.Success) return string.Equals(m.Groups[1].Value, "true", StringComparison.OrdinalIgnoreCase);
+                    return false; // XIVLauncher.Core writes it once it's been turned on
+                }
+                catch (Exception) { }
+            }
+            return null;
         }
 
         public async Task<string> SendOtp(string otp)
@@ -268,22 +316,6 @@ namespace DsxivDesktop
                 return "XIVLauncher isn't waiting for a one-time password. In XIVLauncher's settings, turn on "
                      + "\"Enable XL Authenticator app/OTP macro support\", and send it while XIVLauncher asks for it.";
             }
-        }
-
-        // ---- the PC's own keyboard/mouse ----
-
-        [StructLayout(LayoutKind.Sequential)]
-        struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
-
-        [DllImport("user32.dll")]
-        static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
-
-        static DateTime LastInputUtc()
-        {
-            var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)) };
-            if (!GetLastInputInfo(ref info)) return DateTime.MinValue;
-            uint idleMs = unchecked((uint)Environment.TickCount - info.dwTime);
-            return DateTime.UtcNow - TimeSpan.FromMilliseconds(idleMs);
         }
     }
 }

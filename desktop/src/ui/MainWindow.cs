@@ -1,0 +1,762 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+
+namespace DsxivDesktop.Ui
+{
+    /// <summary>
+    /// DS-XIV Desktop's window: a sidebar with the logo and four pages (Home: pairing and status; Play anywhere; Settings;
+    /// Updates). It only shows <see cref="Core"/>'s state and passes on what's clicked.
+    /// </summary>
+    public sealed class MainWindow : Window
+    {
+        readonly Core core;
+        /// <summary>the update is downloaded and unpacked in this folder: stop everything, swap the files and restart</summary>
+        public event Action<string> InstallUpdate;
+
+        readonly Dictionary<string, Control> pages = new Dictionary<string, Control>();
+        readonly Dictionary<string, Button> navButtons = new Dictionary<string, Button>();
+        readonly ContentControl pageHost = new ContentControl();
+        readonly Border notice = new Border { IsVisible = false, CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 10), Margin = new Thickness(0, 0, 0, 16) };
+        readonly TextBlock noticeText = new TextBlock { FontSize = 13 };
+        string currentPage;
+        bool loading, updating, refreshQueued;
+
+        static IBrush R(string key) => Application.Current.TryGetResource(key, Application.Current.ActualThemeVariant, out var v) ? (IBrush)v : Brushes.White;
+
+        public MainWindow(Core core)
+        {
+            this.core = core;
+            Title = "DS-XIV Desktop";
+            Icon = App.Icon();
+            Width = 1000;
+            Height = 700;
+            MinWidth = 820;
+            MinHeight = 560;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+            var root = new Grid { ColumnDefinitions = new ColumnDefinitions("232,*") };
+            root.Children.Add(Sidebar());
+            var right = new DockPanel { Margin = new Thickness(36, 30, 36, 0) };
+            notice.Child = noticeText;
+            DockPanel.SetDock(notice, Dock.Top);
+            right.Children.Add(notice);
+            pageHost.Margin = new Thickness(0, 0, 18, 30);
+            right.Children.Add(new ScrollViewer { Content = pageHost });
+            Grid.SetColumn(right, 1);
+            root.Children.Add(right);
+            Content = root;
+
+            pages["home"] = HomePage();
+            pages["anywhere"] = AnywherePage();
+            pages["settings"] = SettingsPage();
+            pages["updates"] = UpdatesPage();
+            Show("home");
+
+            LoadSettings();
+            Refresh();
+            core.Changed += QueueRefresh;
+            DispatcherTimer.Run(() => { Refresh(); return true; }, TimeSpan.FromSeconds(1));
+
+            Closing += (s, e) =>
+            {
+                // closing the window keeps DS-XIV Desktop running in the tray, where there is one
+                if (!(Application.Current is App app) || app.Quitting) return;
+                if (app.HasTray) { e.Cancel = true; Hide(); }
+                else app.Quit();
+            };
+        }
+
+        void QueueRefresh()
+        {
+            if (refreshQueued) return;
+            refreshQueued = true;
+            Dispatcher.UIThread.Post(() => { refreshQueued = false; Refresh(); });
+        }
+
+        /// <summary>a line at the top of the window (an update finished, say)</summary>
+        public void Notice(string text, bool warn = false)
+        {
+            noticeText.Text = text;
+            notice.Background = warn ? new SolidColorBrush(Color.Parse("#2A2010")) : new SolidColorBrush(Color.Parse("#0F2433"));
+            notice.BorderBrush = warn ? R("Warn") : R("AccentDeep");
+            notice.BorderThickness = new Thickness(1);
+            notice.IsVisible = true;
+        }
+
+        // ---------------------------------------------------------------- layout helpers
+
+        static TextBlock T(string text, string cls = null, double size = 0)
+        {
+            var t = new TextBlock { Text = text };
+            if (cls != null) foreach (var c in cls.Split(' ')) t.Classes.Add(c);
+            if (size > 0) t.FontSize = size;
+            return t;
+        }
+
+        static Border Card(params Control[] children)
+        {
+            var s = new StackPanel { Spacing = 10 };
+            foreach (var c in children) if (c != null) s.Children.Add(c);
+            return new Border { Classes = { "card" }, Child = s };
+        }
+
+        static StackPanel Row(double spacing = 10, params Control[] children)
+        {
+            var s = new StackPanel { Orientation = Orientation.Horizontal, Spacing = spacing };
+            foreach (var c in children) if (c != null) s.Children.Add(c);
+            return s;
+        }
+
+        static Button B(string text, Action click, string cls = null)
+        {
+            var b = new Button { Content = text };
+            if (cls != null) foreach (var c in cls.Split(' ')) b.Classes.Add(c);
+            b.Click += (s, e) => click();
+            return b;
+        }
+
+        static Control PageHeader(string title, string subtitle, Control right = null)
+        {
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 22) };
+            var left = new StackPanel { Spacing = 4 };
+            left.Children.Add(T(title, "h1"));
+            if (subtitle != null) left.Children.Add(T(subtitle, "muted", 14));
+            g.Children.Add(left);
+            if (right != null)
+            {
+                right.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(right, 1);
+                g.Children.Add(right);
+            }
+            return g;
+        }
+
+        /// <summary>a status line: a colored dot, a title, a detail, and room for a button</summary>
+        sealed class StatusLine
+        {
+            public readonly Grid View = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 4) };
+            readonly Ellipse dot = new Ellipse { Width = 10, Height = 10, Margin = new Thickness(2, 5, 14, 0), VerticalAlignment = VerticalAlignment.Top };
+            readonly TextBlock detail = T("", "muted");
+            public readonly StackPanel Actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+
+            public StatusLine(string title)
+            {
+                View.Children.Add(dot);
+                var text = new StackPanel { Spacing = 2 };
+                text.Children.Add(T(title, null, 14));
+                text.Children.Add(detail);
+                Grid.SetColumn(text, 1);
+                View.Children.Add(text);
+                Grid.SetColumn(Actions, 2);
+                View.Children.Add(Actions);
+            }
+
+            /// <summary>state: "good", "warn", "bad" or "off"</summary>
+            public void Set(string state, string text)
+            {
+                dot.Fill = state == "good" ? R("Good") : state == "warn" ? R("Warn") : state == "bad" ? R("Bad") : new SolidColorBrush(Color.Parse("#3A4654"));
+                detail.Text = text;
+            }
+        }
+
+        static Control Divider() => new Border { Height = 1, Background = R("CardEdge"), Margin = new Thickness(0, 4) };
+
+        // ---------------------------------------------------------------- sidebar
+
+        Control Sidebar()
+        {
+            var side = new DockPanel { Background = R("Side") };
+            var top = new StackPanel { Margin = new Thickness(20, 26, 20, 0), Spacing = 4 };
+            using (var s = AssetLoader.Open(new Uri("avares://DSXIVDesktop/assets/lockup.png")))
+                top.Children.Add(new Image { Source = new Bitmap(s), Width = 168, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(4, 0, 0, 6) });
+            top.Children.Add(T("DESKTOP", "label", 10));
+            var nav = new StackPanel { Spacing = 4, Margin = new Thickness(0, 26, 0, 0) };
+            foreach (var (key, text) in new[] { ("home", "Home"), ("anywhere", "Play anywhere"), ("settings", "Settings"), ("updates", "Updates") })
+            {
+                var b = B(text, () => Show(key), "nav");
+                navButtons[key] = b;
+                nav.Children.Add(b);
+            }
+            top.Children.Add(nav);
+            DockPanel.SetDock(top, Dock.Top);
+            side.Children.Add(top);
+
+            var bottom = new StackPanel { Margin = new Thickness(20, 0, 20, 22), Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom };
+            bottom.Children.Add(T("Version " + Core.Version + " · " + Platform.Name, "muted", 12));
+            var logs = B("Open log folder", () => Platform.Open(Paths.DataDir), "nav");
+            logs.Padding = new Thickness(0, 4);
+            logs.FontSize = 12;
+            bottom.Children.Add(logs);
+            DockPanel.SetDock(bottom, Dock.Bottom);
+            side.Children.Add(bottom);
+            side.Children.Add(new Panel());
+            return side;
+        }
+
+        void Show(string key)
+        {
+            currentPage = key;
+            pageHost.Content = pages[key];
+            foreach (var kv in navButtons)
+            {
+                if (kv.Key == key) kv.Value.Classes.Add("on");
+                else kv.Value.Classes.Remove("on");
+            }
+            Refresh();
+        }
+
+        // ---------------------------------------------------------------- home
+
+        TextBlock code, codeHint, devices;
+        ProgressBar codeBar;
+        StatusLine stStream, stPad, stGame, stAnywhere, stLink, stOtp, stMonitor;
+        Button padFix;
+        Border hint;
+        TextBlock hintText;
+
+        Control HomePage()
+        {
+            var page = new StackPanel { Spacing = 16 };
+            page.Children.Add(PageHeader("Home", "DS-XIV Desktop streams FFXIV from this PC to the DS-XIV app.",
+                Row(10, B("Start FFXIV", () => core.Game.Launch(), "primary"), B("Close FFXIV", () => core.Game.Close()))));
+
+            hintText = new TextBlock { FontSize = 13 };
+            hint = new Border { IsVisible = false, CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 12), Background = new SolidColorBrush(Color.Parse("#2A2010")), BorderBrush = R("Warn"), BorderThickness = new Thickness(1), Child = hintText };
+            page.Children.Add(hint);
+
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("5*,16,6*") };
+
+            // pairing
+            code = new TextBlock { FontSize = 52, FontWeight = FontWeight.Bold, Foreground = R("Accent"), LetterSpacing = 4, Margin = new Thickness(0, 6, 0, 0) };
+            codeHint = T("", "muted");
+            codeBar = new ProgressBar { Minimum = 0, Maximum = 600 };
+            devices = T("", "muted");
+            var pair = Card(
+                T("PAIR A DEVICE", "label"),
+                T("In the DS-XIV app: Settings → DS-XIV companion → pair with a code, on the same Wi-Fi as this PC. Type:", "muted"),
+                code, codeBar, codeHint,
+                Row(10, B("New code", () => core.NewCode()), B("Forget all devices", ForgetDevices, "danger")),
+                Divider(),
+                devices);
+            pair.VerticalAlignment = VerticalAlignment.Top;
+            grid.Children.Add(pair);
+
+            // status
+            stStream = new StatusLine("Stream server");
+            stPad = new StatusLine("Controller");
+            stGame = new StatusLine("FFXIV");
+            stAnywhere = new StatusLine("Play anywhere");
+            stLink = new StatusLine("DS-XIV link");
+            stOtp = new StatusLine("One-time password");
+            stMonitor = new StatusLine("Monitor");
+            padFix = B(Platform.IsWindows ? "Get the driver" : "Fix", FixPad, "primary");
+            padFix.IsVisible = false;
+            stPad.Actions.Children.Add(padFix);
+            var status = Card(T("STATUS", "label"), stStream.View, stPad.View, stGame.View, stAnywhere.View, stMonitor.View, stOtp.View, stLink.View);
+            Grid.SetColumn(status, 2);
+            grid.Children.Add(status);
+            page.Children.Add(grid);
+            return page;
+        }
+
+        async void ForgetDevices()
+        {
+            if (await Dialogs.Confirm(this, "Forget all devices?", "Every paired device will need a new code to connect again.", "Forget all", danger: true))
+            {
+                core.Settings.ForgetDevices();
+                Refresh();
+            }
+        }
+
+        async void FixPad()
+        {
+            if (Platform.IsWindows) { Platform.Open("https://github.com/nefarius/ViGEmBus/releases/latest"); return; }
+            padFix.IsEnabled = false;
+            var err = await Core.FixController();
+            padFix.IsEnabled = true;
+            if (err != null) await Dialogs.Alert(this, "The controller couldn't be set up", err);
+            Refresh();
+        }
+
+        void RefreshHome()
+        {
+            var left = core.CodeTimeLeft;
+            code.Text = core.PairCode == null ? "--- ---" : core.PairCode.Substring(0, 3) + " " + core.PairCode.Substring(3);
+            codeBar.Value = Math.Max(0, Math.Min(600, left.TotalSeconds));
+            codeHint.Text = "Changes in " + Math.Max(0, (int)Math.Ceiling(left.TotalMinutes)) + " min, or once a device pairs.";
+            int n = core.Settings.Devices.Count;
+            devices.Text = n == 0 ? "No devices paired yet." : "Paired: " + string.Join(", ", core.Settings.Devices.Select(d => d.Name));
+
+            var sun = core.Sunshine;
+            bool sunOk = sun != null && sun.Running;
+            var capture = core.CaptureProblem();
+            stStream.Set(capture != null ? "bad" : sunOk ? "good" : sun != null && !sun.Available ? "bad" : "warn",
+                capture != null ? "Can't capture the screen: fix it in Settings → Linux setup."
+                : sun != null && !sun.Available ? (Platform.IsLinux ? "Sunshine isn't installed: see Settings → Linux setup." : "Sunshine's files are missing: download DS-XIV Desktop again.")
+                : "Sunshine, port " + core.SunshinePort + ": " + (sun?.Status ?? "-"));
+
+            var p = Core.PadDriver;
+            stPad.Set(p == "ok" ? "good" : p == "missing" ? "bad" : "warn",
+                p == "ok" ? (Platform.IsWindows ? "The ViGEmBus driver is installed." : "Virtual controllers are allowed.")
+                : p == "missing" ? (Platform.IsWindows ? "The ViGEmBus driver is missing: the handheld's controller won't work in game."
+                    : "This PC doesn't allow virtual controllers yet: the handheld's controller won't work in game.")
+                : "Couldn't check.");
+            padFix.IsVisible = p == "missing";
+
+            stGame.Set(Game.Running ? "good" : "off", (Game.Running ? "Running" : "Not running") + (string.IsNullOrEmpty(core.Game.Status) ? "" : " · " + core.Game.Status));
+
+            var t = core.Tunnel;
+            stAnywhere.Set(!core.Settings.PlayAnywhere ? "off" : t.Running ? "good" : t.State == "NeedsLogin" ? "warn" : t.State == "Missing" || t.State == "Error" ? "bad" : "warn",
+                core.Settings.PlayAnywhere ? t.Describe() : "Off. Set it up to play on mobile data or other Wi-Fi.");
+
+            var lan = NetInfo.LanAddresses();
+            stLink.Set(core.BridgeStatus.StartsWith("listening") ? "good" : "bad",
+                core.BridgeStatus + ". This PC: " + (lan.Count > 0 ? string.Join(", ", lan) : "no network") + (t.Running ? " · Tailscale " + t.Ip : ""));
+
+            var otp = Game.OtpServerEnabled();
+            stOtp.Set(otp == true ? "good" : otp == false ? "warn" : "off",
+                otp == true ? "The handheld can type it for XIVLauncher."
+                : otp == false ? "Off. In XIVLauncher's settings, turn on \"Enable XL Authenticator app/OTP macro support\"."
+                : "XIVLauncher's settings weren't found (only needed if XIVLauncher starts FFXIV).");
+
+            var shown = ShownMonitor(out var list);
+            stMonitor.Set(list.Count == 0 ? "off" : "good", list.Count == 0 ? "The main monitor" : "Streaming " + (shown != null ? Label(shown) : "the main monitor"));
+
+            var mh = core.MonitorHint();
+            var problem = capture ?? (mh != null ? mh + " Pick the monitor in Settings, or from the handheld (▣ in the stream)." : null);
+            hint.IsVisible = problem != null;
+            hintText.Text = problem ?? "";
+        }
+
+        StreamDisplay ShownMonitor(out List<StreamDisplay> list)
+        {
+            list = core.StreamDisplays().Where(d => d.Active).ToList();
+            var saved = core.Settings.StreamDisplay ?? "";
+            return list.FirstOrDefault(d => saved != "" ? string.Equals(d.DeviceId, saved, StringComparison.OrdinalIgnoreCase) : d.Primary);
+        }
+
+        static string Label(StreamDisplay d) => d.ShortName + (string.IsNullOrWhiteSpace(d.Friendly) ? "" : ": " + d.Friendly);
+
+        // ---------------------------------------------------------------- play anywhere
+
+        TextBlock anyState, anyDetail;
+        Button anyOn, anySignIn, anySignOut;
+        StackPanel peers;
+        bool openSignIn;
+
+        Control AnywherePage()
+        {
+            var page = new StackPanel { Spacing = 16 };
+            page.Children.Add(PageHeader("Play anywhere",
+                "Reach this PC from the handheld on mobile data or any Wi-Fi: no router settings, no VPN app."));
+
+            anyState = T("", "h2", 20);
+            anyDetail = T("", "muted");
+            anyOn = B("Set up", ToggleAnywhere, "primary");
+            anySignIn = B("Sign in", () => { if (core.Tunnel.AuthUrl != null) Platform.Open(core.Tunnel.AuthUrl); }, "primary");
+            anySignOut = B("Sign out", SignOut, "danger");
+            page.Children.Add(Card(T("THIS PC", "label"), anyState, anyDetail, Row(10, anySignIn, anyOn, anySignOut)));
+
+            peers = new StackPanel { Spacing = 6 };
+            page.Children.Add(Card(T("YOUR DEVICES", "label"), peers));
+
+            page.Children.Add(Card(
+                T("HOW IT WORKS", "label"),
+                T("DS-XIV has Tailscale built in. Sign in here and in the DS-XIV app (Settings → DS-XIV companion → Play anywhere) "
+                  + "with the same free Tailscale account; a Google, Microsoft, Apple or GitHub login works. Your devices then form a "
+                  + "private network that only they are on, and the stream goes straight between them, encrypted. At home the app "
+                  + "still streams over Wi-Fi; away from home it finds this PC through Tailscale by itself.", "muted"),
+                T("If " + (Platform.IsWindows ? "Windows Firewall" : "a firewall") + " asks about dsxiv-net, allow it: that lets your devices connect directly instead of through a relay.", "muted")));
+            return page;
+        }
+
+        void ToggleAnywhere()
+        {
+            bool on = !core.Settings.PlayAnywhere;
+            openSignIn = on; // the sign-in page opens by itself once Tailscale hands one out
+            Task.Run(() => core.SetPlayAnywhere(on));
+        }
+
+        async void SignOut()
+        {
+            if (!await Dialogs.Confirm(this, "Sign this PC out of Tailscale?", "The handheld can't connect away from home until you sign in again.", "Sign out", danger: true))
+                return;
+            openSignIn = false;
+            _ = Task.Run(() => core.Tunnel.SignOut());
+        }
+
+        void RefreshAnywhere()
+        {
+            var t = core.Tunnel;
+            bool on = core.Settings.PlayAnywhere;
+            anyOn.Content = on ? "Turn off" : "Set up";
+            anyOn.Classes.Set("primary", !on);
+            anySignIn.IsVisible = on && t.State == "NeedsLogin" && t.AuthUrl != null;
+            anySignOut.IsVisible = on && t.Running;
+            if (openSignIn && t.State == "NeedsLogin" && t.AuthUrl != null) { openSignIn = false; Platform.Open(t.AuthUrl); }
+            if (t.Running) openSignIn = false;
+
+            if (!on) { anyState.Text = "Off"; anyDetail.Text = "Set up opens Tailscale's sign-in page in your browser."; }
+            else switch (t.State)
+            {
+                case "Running":
+                    anyState.Text = "On";
+                    anyDetail.Text = "Signed in as " + (t.Account ?? "your Tailscale account") + ". This PC is " + t.Name + " (" + t.Ip + ") on your Tailscale network.";
+                    break;
+                case "NeedsLogin":
+                    anyState.Text = "Sign in to finish";
+                    anyDetail.Text = t.AuthUrl == null ? "Waiting for Tailscale's sign-in page..." : "Sign in opens Tailscale's page in your browser.";
+                    break;
+                default:
+                    anyState.Text = t.State == "Missing" || t.State == "Error" ? "Not working" : "Connecting...";
+                    anyDetail.Text = t.Describe();
+                    break;
+            }
+
+            var key = string.Join("|", t.Peers.Select(x => x.Name + x.Online + x.Direct + x.Ip));
+            if ((string)peers.Tag == key) return;
+            peers.Tag = key;
+            peers.Children.Clear();
+            if (t.Peers.Count == 0)
+            {
+                peers.Children.Add(T(t.Running ? "No other devices yet. Sign in in the DS-XIV app with the same account." : "Your other devices show up here once this PC is signed in.", "muted"));
+                return;
+            }
+            foreach (var p in t.Peers)
+            {
+                var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 3) };
+                g.Children.Add(new Ellipse { Width = 9, Height = 9, Fill = p.Online ? R("Good") : new SolidColorBrush(Color.Parse("#3A4654")), Margin = new Thickness(2, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center });
+                var name = new StackPanel { Spacing = 1 };
+                name.Children.Add(T(p.Name, null, 14));
+                name.Children.Add(T(p.Ip + (string.IsNullOrEmpty(p.Os) ? "" : " · " + p.Os), "muted", 12));
+                Grid.SetColumn(name, 1);
+                g.Children.Add(name);
+                var tag = T(!p.Online ? "offline" : p.Direct ? "direct" : "through a relay", "muted", 12);
+                tag.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(tag, 2);
+                g.Children.Add(tag);
+                peers.Children.Add(g);
+            }
+        }
+
+        // ---------------------------------------------------------------- settings
+
+        static readonly (string Key, string Label)[] LaunchChoicesWindows =
+        {
+            (Settings.LaunchSteam, "Steam (its Launch Options apply, and it counts your hours)"),
+            (Settings.LaunchXivLauncher, "XIVLauncher"),
+            (Settings.LaunchOfficial, "The official launcher"),
+            (Settings.LaunchNone, "Don't start it (I start FFXIV myself)"),
+        };
+        static readonly (string Key, string Label)[] LaunchChoicesLinux =
+        {
+            (Settings.LaunchSteam, "Steam (Proton; its Launch Options apply)"),
+            (Settings.LaunchXivLauncher, "XIVLauncher (XIVLauncher.Core)"),
+            (Settings.LaunchNone, "Don't start it (I start FFXIV myself)"),
+        };
+        static (string Key, string Label)[] LaunchChoices => Platform.IsWindows ? LaunchChoicesWindows : LaunchChoicesLinux;
+
+        ComboBox launch, screenBox;
+        TextBox path;
+        Button browse;
+        StackPanel pathRow;
+        NumericUpDown closeAfter;
+        ToggleSwitch startBox, upnpBox, updatesBox;
+        List<string> screenIds = new List<string>();
+        string screenKey;
+        StatusLine lxSunshine, lxPad, lxCapture;
+        Button lxPadFix, lxCaptureFix;
+
+        static Control SettingRow(string title, string detail, Control control)
+        {
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(T(title, null, 14));
+            if (detail != null) text.Children.Add(T(detail, "muted", 12));
+            g.Children.Add(text);
+            control.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(control, 1);
+            g.Children.Add(control);
+            return g;
+        }
+
+        Control SettingsPage()
+        {
+            var page = new StackPanel { Spacing = 16 };
+            page.Children.Add(PageHeader("Settings", null));
+
+            launch = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = LaunchChoices.Select(c => c.Label).ToList() };
+            launch.SelectionChanged += (s, e) => { UpdatePathRow(); Save(false); };
+            path = new TextBox { Width = 440 };
+            path.LostFocus += (s, e) => Save(false);
+            browse = B("Browse...", Browse);
+            pathRow = new StackPanel { Spacing = 6 };
+            pathRow.Children.Add(Row(10, path, browse));
+            if (Platform.IsLinux) pathRow.Children.Add(T("For XIVLauncher's Flatpak, the path is " + Settings.XivLauncherFlatpak + ".", "muted", 12));
+            page.Children.Add(Card(T("STARTING FFXIV", "label"), T("Start FFXIV with", null, 14), launch, pathRow));
+
+            screenBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+            screenBox.SelectionChanged += (s, e) => ScreenPicked();
+            screenBox.DropDownOpened += (s, e) => RefreshScreens(force: true);
+            closeAfter = new NumericUpDown { Minimum = 0, Maximum = 240, Increment = 1, FormatString = "0", Width = 130 };
+            closeAfter.ValueChanged += (s, e) => Save(false);
+            page.Children.Add(Card(T("STREAM", "label"),
+                T("Stream this monitor (the one FFXIV is on)", null, 14), screenBox,
+                Divider(),
+                SettingRow("Close FFXIV after the stream ends", "Minutes to wait (0 = never). It stays open if someone uses the PC.", closeAfter)));
+
+            startBox = new ToggleSwitch();
+            startBox.IsCheckedChanged += (s, e) => Save(false);
+            upnpBox = new ToggleSwitch();
+            upnpBox.IsCheckedChanged += (s, e) => Save(true);
+            page.Children.Add(Card(T("THIS COMPUTER", "label"),
+                SettingRow("Start DS-XIV Desktop with " + Platform.Name, "It starts in the " + (Platform.IsWindows ? "tray" : "background") + ", ready for the handheld.", startBox),
+                Divider(),
+                SettingRow("Ask the router to open DS-XIV's ports (UPnP)", "Another way to play away from home. Not needed with Play anywhere.", upnpBox)));
+
+            if (Platform.IsLinux)
+            {
+                lxSunshine = new StatusLine("Stream server (Sunshine)");
+                lxSunshine.Actions.Children.Add(B("Install Sunshine", () => Platform.Open("https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2getting__started.html")));
+                lxSunshine.Actions.Children.Add(B("Choose...", ChooseSunshine));
+                lxPad = new StatusLine("Virtual controller");
+                lxPadFix = B("Fix", FixPad, "primary");
+                lxPad.Actions.Children.Add(lxPadFix);
+                lxCapture = new StatusLine("Screen capture");
+                lxCaptureFix = B("Fix", FixCapture, "primary");
+                lxCapture.Actions.Children.Add(lxCaptureFix);
+                page.Children.Add(Card(T("LINUX SETUP", "label"),
+                    T("DS-XIV Desktop runs your installed Sunshine with its own settings and ports. The Fix buttons ask for your password once.", "muted"),
+                    lxSunshine.View, lxPad.View, lxCapture.View));
+            }
+            return page;
+        }
+
+        void LoadSettings()
+        {
+            loading = true;
+            var s = core.Settings;
+            int i = Array.FindIndex(LaunchChoices, c => c.Key == s.LaunchMethod);
+            launch.SelectedIndex = i < 0 ? 0 : i;
+            closeAfter.Value = Math.Min(240, Math.Max(0, s.CloseAfterMinutes));
+            upnpBox.IsChecked = s.AwayFromHome;
+            startBox.IsChecked = s.StartWithWindows;
+            updatesBox.IsChecked = s.CheckForUpdates;
+            UpdatePathRow();
+            loading = false;
+        }
+
+        string SelectedLaunch => LaunchChoices[Math.Max(0, launch.SelectedIndex)].Key;
+
+        void UpdatePathRow()
+        {
+            var key = SelectedLaunch;
+            pathRow.IsVisible = key == Settings.LaunchXivLauncher || key == Settings.LaunchOfficial;
+            bool was = loading;
+            loading = true;
+            path.Text = key == Settings.LaunchXivLauncher ? core.Settings.XivLauncherPath
+                      : key == Settings.LaunchOfficial ? core.Settings.OfficialLauncherPath : "";
+            loading = was;
+        }
+
+        async void Browse()
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Choose the launcher",
+                AllowMultiple = false,
+                FileTypeFilter = Platform.IsWindows ? new[] { new FilePickerFileType("Programs") { Patterns = new[] { "*.exe" } } } : null,
+            });
+            var f = files.FirstOrDefault()?.TryGetLocalPath();
+            if (f == null) return;
+            path.Text = f;
+            Save(false);
+        }
+
+        async void ChooseSunshine()
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose Sunshine (its program or AppImage)", AllowMultiple = false });
+            var f = files.FirstOrDefault()?.TryGetLocalPath();
+            if (f == null) return;
+            core.Settings.SunshinePath = f;
+            core.Settings.Save();
+            await Dialogs.Alert(this, "Sunshine chosen", "Restart DS-XIV Desktop to use it (Quit from the tray, then open it again).");
+        }
+
+        async void FixCapture()
+        {
+            lxCaptureFix.IsEnabled = false;
+            var err = await core.FixCapture();
+            lxCaptureFix.IsEnabled = true;
+            if (err != null) await Dialogs.Alert(this, "Screen capture couldn't be set up", err);
+            Refresh();
+        }
+
+        void Save(bool upnpChanged)
+        {
+            if (loading) return;
+            var s = core.Settings;
+            s.LaunchMethod = SelectedLaunch;
+            var p = (path.Text ?? "").Trim();
+            if (s.LaunchMethod == Settings.LaunchXivLauncher && p.Length > 0) s.XivLauncherPath = p;
+            if (s.LaunchMethod == Settings.LaunchOfficial && p.Length > 0) s.OfficialLauncherPath = p;
+            s.CloseAfterMinutes = (int)(closeAfter.Value ?? 0);
+            bool restart = upnpChanged && s.AwayFromHome != (upnpBox.IsChecked == true);
+            s.AwayFromHome = upnpBox.IsChecked == true;
+            s.StartWithWindows = startBox.IsChecked == true;
+            s.CheckForUpdates = updatesBox.IsChecked == true;
+            Task.Run(() => core.SettingsChanged(restart));
+        }
+
+        /// <summary>Fills the monitor list from Sunshine's (only when it changed, so an open list isn't disturbed).</summary>
+        void RefreshScreens(bool force)
+        {
+            if (screenBox.IsDropDownOpen && !force) return;
+            var list = core.StreamDisplays().Where(d => d.Active).ToList();
+            var gameOn = Displays.GameMonitor();
+            var saved = core.Settings.StreamDisplay ?? "";
+            var key = string.Join("|", list.Select(d => d.DeviceId + d.Primary)) + "|" + gameOn + "|" + saved;
+            if (key == screenKey) return;
+            screenKey = key;
+            bool was = loading;
+            loading = true;
+            try
+            {
+                var items = new List<string> { "The main monitor" };
+                screenIds = new List<string> { "" };
+                foreach (var d in list)
+                {
+                    items.Add(Label(d) + (d.Primary ? " (main)" : "")
+                              + (string.Equals(d.DisplayName, gameOn, StringComparison.OrdinalIgnoreCase) ? "   ← FFXIV is here" : ""));
+                    screenIds.Add(d.DeviceId);
+                }
+                if (saved != "" && !screenIds.Contains(saved, StringComparer.OrdinalIgnoreCase))
+                {
+                    items.Add("The monitor picked before (not connected now)");
+                    screenIds.Add(saved);
+                }
+                screenBox.ItemsSource = items;
+                int at = screenIds.FindIndex(x => string.Equals(x, saved, StringComparison.OrdinalIgnoreCase));
+                screenBox.SelectedIndex = Math.Max(0, at);
+            }
+            finally { loading = was; }
+        }
+
+        void ScreenPicked()
+        {
+            if (loading || screenBox.SelectedIndex < 0 || screenBox.SelectedIndex >= screenIds.Count) return;
+            var id = screenIds[screenBox.SelectedIndex];
+            if (string.Equals(id, core.Settings.StreamDisplay ?? "", StringComparison.OrdinalIgnoreCase)) return;
+            Log.I("stream monitor: " + (id == "" ? "main" : id));
+            screenKey = null;
+            Task.Run(() => core.SwitchDisplay(id)); // restarts the stream server with it
+        }
+
+        void RefreshSettings()
+        {
+            RefreshScreens(force: false);
+            if (!Platform.IsLinux) return;
+            var sun = core.Sunshine;
+            bool have = sun != null && sun.Available;
+            lxSunshine.Set(have ? (sun.Running ? "good" : "warn") : "bad",
+                have ? core.Files.Exe + " · " + sun.Status : "Not installed. Install Sunshine from your distribution (or its website), then restart DS-XIV Desktop.");
+            var p = Core.PadDriver;
+            lxPad.Set(p == "ok" ? "good" : "bad", p == "ok" ? "Allowed (/dev/uinput)." : "Not allowed yet: the handheld's controller won't work in game.");
+            lxPadFix.IsVisible = p != "ok";
+            var cap = core.CaptureProblem();
+            lxCapture.Set(cap == null ? (have && sun.Running ? "good" : "off") : "bad", cap ?? (have ? "No problem reported." : "-"));
+            lxCaptureFix.IsVisible = cap != null;
+        }
+
+        // ---------------------------------------------------------------- updates
+
+        TextBlock updateVersion, updateLine;
+        ProgressBar updateBar;
+        Button updateNow, checkNow;
+
+        Control UpdatesPage()
+        {
+            var page = new StackPanel { Spacing = 16 };
+            page.Children.Add(PageHeader("Updates", "Updating keeps your settings and paired devices. The handheld app updates from its own Settings."));
+            updateVersion = T("Version " + Core.Version, "h2", 20);
+            updateLine = T("", "muted");
+            updateBar = new ProgressBar { Minimum = 0, Maximum = 100, IsVisible = false };
+            updateNow = B("Update now", DoUpdate, "primary");
+            checkNow = B("Check for updates", () => core.CheckForUpdates());
+            var whatsNew = B("What's new", () => Platform.Open(core.Update?.PageUrl ?? Updater.ReleasesPage));
+            updatesBox = new ToggleSwitch();
+            updatesBox.IsCheckedChanged += (s, e) => Save(false);
+            page.Children.Add(Card(T("DS-XIV DESKTOP", "label"), updateVersion, updateLine, updateBar, Row(10, updateNow, checkNow, whatsNew),
+                Divider(), SettingRow("Check for updates automatically", "At start and every few hours.", updatesBox)));
+            return page;
+        }
+
+        void RefreshUpdates()
+        {
+            if (updating) return;
+            updateLine.Text = core.UpdateStatus.Length > 0 ? char.ToUpper(core.UpdateStatus[0]) + core.UpdateStatus.Substring(1) + "." : "";
+            updateNow.IsVisible = core.Update != null;
+            if (core.Update != null) updateNow.Content = "Update to " + core.Update.Version;
+            navButtons["updates"].Content = core.Update != null ? "Updates  •" : "Updates";
+        }
+
+        async void DoUpdate()
+        {
+            var u = core.Update;
+            if (u == null || updating) return;
+            if (!Updater.CanWriteAppDir(out var err)) { await Dialogs.Alert(this, "Can't update here", err); return; }
+            if (Game.Running && !await Dialogs.Confirm(this, "Update now?", "Updating stops streaming for a moment (FFXIV keeps running).", "Update"))
+                return;
+            updating = true;
+            updateNow.IsEnabled = checkNow.IsEnabled = false;
+            updateBar.IsVisible = true;
+            updateLine.Text = "Downloading version " + u.Version + "...";
+            try
+            {
+                var progress = new Progress<int>(p => { updateBar.Value = p; updateLine.Text = "Downloading version " + u.Version + "... " + p + "%"; });
+                var root = await Updater.DownloadAsync(u, progress);
+                updateLine.Text = "Installing version " + u.Version + ". DS-XIV Desktop restarts by itself.";
+                InstallUpdate?.Invoke(root);
+            }
+            catch (Exception e)
+            {
+                Log.W("update download: " + e);
+                updating = false;
+                updateBar.IsVisible = false;
+                updateNow.IsEnabled = checkNow.IsEnabled = true;
+                Refresh();
+                await Dialogs.Alert(this, "The update couldn't be downloaded", e.Message);
+            }
+        }
+
+        // ----------------------------------------------------------------
+
+        void Refresh()
+        {
+            try
+            {
+                switch (currentPage)
+                {
+                    case "home": RefreshHome(); break;
+                    case "anywhere": RefreshAnywhere(); break;
+                    case "settings": RefreshSettings(); break;
+                }
+                RefreshUpdates();
+            }
+            catch (Exception e) { Log.W("window: " + e.Message); }
+        }
+    }
+}

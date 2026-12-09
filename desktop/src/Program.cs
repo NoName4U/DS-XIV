@@ -1,19 +1,22 @@
 using System;
-using System.Drawing;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
-using System.Windows.Forms;
+using Avalonia;
 
 namespace DsxivDesktop
 {
     public static class Program
     {
+        /// <summary>the arguments it was started with: "--tray" (start hidden), "--updated" (an update just finished)</summary>
+        public static string[] Args { get; private set; } = new string[0];
+
         [STAThread]
         public static int Main(string[] args)
         {
-            // "--event NAME": sent by Sunshine's app commands (stream-start, stream-stop, launch) to the running copy, then exit
+            Args = args;
+            // "--event NAME": sent to the running copy (a second copy uses "show"), then exit
             int ev = Array.IndexOf(args, "--event");
             if (ev >= 0) return SendEvent(ev + 1 < args.Length ? args[ev + 1] : "") ? 0 : 1;
 
@@ -33,21 +36,16 @@ namespace DsxivDesktop
                     return 0;
                 }
                 Updater.CleanUp();
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
-                var core = new Core();
-                try { core.Start(); }
-                catch (Exception e)
-                {
-                    Log.W("start: " + e);
-                    MessageBox.Show("DS-XIV Desktop couldn't start: " + e.Message, "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return 1;
-                }
-                Application.Run(new TrayContext(core, showWindow: !args.Contains("--tray"), updated: args.Contains("--updated")));
-                core.Dispose();
+                return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, Avalonia.Controls.ShutdownMode.OnExplicitShutdown);
             }
-            return 0;
         }
+
+        public static AppBuilder BuildAvaloniaApp() =>
+            AppBuilder.Configure<Ui.App>()
+                .UsePlatformDetect()
+                .WithInterFont()
+                .With(new X11PlatformOptions { WmClass = "DSXIVDesktop" })
+                .LogToTrace();
 
         static bool SendEvent(string name)
         {
@@ -62,97 +60,6 @@ namespace DsxivDesktop
                 }
             }
             catch (Exception) { return false; }
-        }
-    }
-
-    /// <summary>The tray icon: DS-XIV Desktop keeps running there when its window is closed.</summary>
-    public sealed class TrayContext : ApplicationContext
-    {
-        readonly Core core;
-        readonly NotifyIcon tray;
-        readonly MainForm form;
-
-        public TrayContext(Core core, bool showWindow, bool updated = false)
-        {
-            this.core = core;
-            form = new MainForm(core);
-            form.InstallUpdate += InstallUpdate;
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Open DS-XIV Desktop", null, (s, e) => ShowForm());
-            menu.Items.Add("Start FFXIV", null, (s, e) => core.Game.Launch());
-            menu.Items.Add("Close FFXIV", null, (s, e) => core.Game.Close());
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Quit (stops streaming)", null, (s, e) => Quit());
-            tray = new NotifyIcon { Icon = MakeIcon(SystemInformation.SmallIconSize), Text = "DS-XIV Desktop", ContextMenuStrip = menu, Visible = true };
-            tray.DoubleClick += (s, e) => ShowForm();
-            core.ShowRequested += () =>
-            {
-                try { form.BeginInvoke((Action)ShowForm); } catch (Exception) { }
-            };
-            // the window's handle must exist for BeginInvoke even while it's hidden
-            var _ = form.Handle;
-            core.UpdateFound += u =>
-            {
-                try
-                {
-                    form.BeginInvoke((Action)(() => tray.ShowBalloonTip(8000, "DS-XIV Desktop " + u.Version + " is available",
-                        "Open DS-XIV Desktop and click Update now.", ToolTipIcon.Info)));
-                }
-                catch (Exception) { }
-            };
-            tray.BalloonTipClicked += (s, e) => ShowForm();
-            if (showWindow) ShowForm();
-            if (updated) tray.ShowBalloonTip(6000, "DS-XIV Desktop updated", "Now running version " + Core.Version + ".", ToolTipIcon.Info);
-        }
-
-        /// <summary>
-        /// The files are already downloaded and checked (in newRoot). Stops everything, swaps the files,
-        /// then starts the new copy and exits. If the swap fails the old files are back, and the old copy is started again.
-        /// </summary>
-        void InstallUpdate(string newRoot)
-        {
-            bool visible = form.Visible;
-            core.Dispose(); // stops Sunshine, the link and discovery so their files and ports are free
-            string error = null;
-            try { Updater.Install(newRoot); }
-            catch (Exception e) { error = e.Message; Log.W("update install: " + e); }
-            if (error != null)
-                MessageBox.Show("The update couldn't be installed, so DS-XIV Desktop stays at version " + Core.Version + ".\n\n" + error,
-                    "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            try { Updater.Relaunch(visible); }
-            catch (Exception e)
-            {
-                Log.W("relaunch: " + e.Message);
-                MessageBox.Show("Start DS-XIV Desktop again: " + e.Message, "DS-XIV Desktop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-            tray.Visible = false;
-            tray.Dispose();
-            ExitThread();
-        }
-
-        void ShowForm()
-        {
-            form.Show();
-            if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
-            form.Activate();
-        }
-
-        void Quit()
-        {
-            tray.Visible = false;
-            tray.Dispose();
-            core.Dispose();
-            ExitThread();
-        }
-
-        /// <summary>The DS-XIV icon (assets/dsxiv.ico, built into the exe) at a size: the window's, or the tray's small one.</summary>
-        public static Icon MakeIcon(Size? size = null)
-        {
-            using (var st = typeof(TrayContext).Assembly.GetManifestResourceStream("DsxivDesktop.dsxiv.ico"))
-            {
-                if (st == null) return SystemIcons.Application;
-                return size.HasValue ? new Icon(st, size.Value) : new Icon(st);
-            }
         }
     }
 }

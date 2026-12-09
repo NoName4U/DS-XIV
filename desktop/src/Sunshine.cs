@@ -20,9 +20,11 @@ namespace DsxivDesktop
     /// </summary>
     public sealed class SunshineFiles
     {
-        public string ExeDir;
+        /// <summary>the stream server's program: the bundled sunshine.exe on Windows; on Linux the installed one (or the one
+        /// picked in Settings). Null if there is none.</summary>
+        public string Exe;
+        public string ExeDir => Exe == null ? null : Path.GetDirectoryName(Exe);
         public string DataDir => Path.Combine(Paths.DataDir, "sunshine");
-        public string Exe => ExeDir == null ? null : Path.Combine(ExeDir, "sunshine.exe");
         public string Conf => Path.Combine(DataDir, "sunshine.conf");
         public string State => Path.Combine(DataDir, "sunshine_state.json");
         public string Credentials => Path.Combine(DataDir, "credentials.json");
@@ -50,7 +52,6 @@ namespace DsxivDesktop
                 new("system_tray", "disabled"),
                 new("notify_pre_releases", "disabled"),
                 new("install_steam_audio_drivers", "disabled"),
-                new("nvenc_opengl_vulkan_on_dxgi", "disabled"),
                 new("hevc_mode", "0"),
                 new("av1_mode", "0"),
                 new("min_log_level", "2"),
@@ -61,7 +62,8 @@ namespace DsxivDesktop
                 new("pkey", P(Pkey)),
                 new("log_path", P(LogFile)),
             };
-            // the monitor to stream (empty = Windows' main monitor)
+            if (OperatingSystem.IsWindows()) kv.Add(new("nvenc_opengl_vulkan_on_dxgi", "disabled"));
+            // the monitor to stream (empty = the main monitor; Linux: Sunshine's monitor number)
             if (!string.IsNullOrWhiteSpace(display)) kv.Add(new("output_name", display.Trim()));
             var sb = new StringBuilder("# Written by DS-XIV Desktop. Edits are replaced at the next start.\n");
             foreach (var p in kv) sb.Append(p.Key).Append(" = ").Append(p.Value).Append('\n');
@@ -175,15 +177,48 @@ namespace DsxivDesktop
             try { Changed?.Invoke(); } catch (Exception) { }
         }
 
-        ProcessStartInfo Psi(string args) => new ProcessStartInfo(files.Exe, args)
+        ProcessStartInfo Psi(string args)
         {
-            WorkingDirectory = files.ExeDir, // Sunshine finds its assets/ (web files, shaders) from here
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-        };
+            // Linux: setpriv ends Sunshine if DS-XIV Desktop goes away without stopping it (Windows uses a job object)
+            var setpriv = OperatingSystem.IsLinux() ? Platform.FindOnPath("setpriv") : null;
+            var psi = setpriv != null
+                ? new ProcessStartInfo(setpriv, "--pdeathsig KILL -- \"" + files.Exe + "\" " + args)
+                : new ProcessStartInfo(files.Exe, args);
+            // Windows: Sunshine finds its assets/ (web files, shaders) from its own folder
+            psi.WorkingDirectory = OperatingSystem.IsWindows() ? files.ExeDir : files.DataDir;
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.RedirectStandardInput = true;
+            return psi;
+        }
+
+        string PidFile => Path.Combine(files.DataDir, "sunshine.pid");
+
+        /// <summary>Linux: a Sunshine left from an earlier DS-XIV Desktop that didn't stop it (it holds the ports)</summary>
+        void StopLeftover()
+        {
+            if (OperatingSystem.IsWindows()) return;
+            try
+            {
+                if (!File.Exists(PidFile)) return;
+                if (int.TryParse(File.ReadAllText(PidFile).Trim(), out int pid))
+                {
+                    using (var p = Process.GetProcessById(pid))
+                    {
+                        if (p.ProcessName.StartsWith("sunshine", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Log.I("sunshine: stopping one left from before (pid " + pid + ")");
+                            p.Kill();
+                            p.WaitForExit(5000);
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+            try { File.Delete(PidFile); } catch (Exception) { }
+        }
 
         /// <summary>sunshine.exe &lt;conf&gt; --creds user pass: writes the API login into our credentials file, then exits</summary>
         public bool SetCredentials(string user, string pass)
@@ -207,7 +242,13 @@ namespace DsxivDesktop
             {
                 wanted = true;
                 if (proc != null && !proc.HasExited) return;
-                if (!Available) { Say("not found (the sunshine folder is missing next to DSXIVDesktop.exe)"); return; }
+                if (!Available)
+                {
+                    Say(OperatingSystem.IsWindows() ? "not found (the sunshine folder is missing next to DSXIVDesktop.exe)"
+                        : "not installed: install Sunshine (see Settings), then restart DS-XIV Desktop");
+                    return;
+                }
+                StopLeftover();
                 try
                 {
                     var p = new Process { StartInfo = Psi("\"" + files.Conf + "\""), EnableRaisingEvents = true };
@@ -217,7 +258,8 @@ namespace DsxivDesktop
                     p.Start();
                     p.BeginOutputReadLine();
                     p.BeginErrorReadLine();
-                    AddToJob(p);
+                    if (OperatingSystem.IsWindows()) AddToJob(p);
+                    else try { File.WriteAllText(PidFile, p.Id.ToString()); } catch (Exception) { }
                     proc = p;
                     startedUtc = DateTime.UtcNow;
                     Say("running");
@@ -356,8 +398,6 @@ namespace DsxivDesktop
         readonly HttpClient http;
         readonly string baseUrl;
         string csrf;
-
-        static SunshineApi() { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; }
 
         public SunshineApi(int basePort, string user, string pass)
         {

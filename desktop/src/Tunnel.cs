@@ -44,7 +44,7 @@ namespace DsxivDesktop
 
         public event Action Changed;
 
-        public static string Exe => Path.Combine(Paths.AppDir, "dsxiv-net.exe");
+        public static string Exe => Path.Combine(Paths.AppDir, "dsxiv-net" + Platform.ExeSuffix);
         public static string StateDir => Path.Combine(Paths.DataDir, "tailscale");
         public bool Available => File.Exists(Exe);
         public bool Running => State == "Running";
@@ -66,7 +66,7 @@ namespace DsxivDesktop
         void Launch()
         {
             if (proc != null && !proc.HasExited) return;
-            if (!Available) { State = "Missing"; Error = "dsxiv-net.exe is missing next to DSXIVDesktop.exe"; Raise(); return; }
+            if (!Available) { State = "Missing"; Error = "dsxiv-net" + Platform.ExeSuffix + " is missing next to DS-XIV Desktop"; Raise(); return; }
             try
             {
                 var p = new Process

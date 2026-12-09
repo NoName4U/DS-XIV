@@ -1,0 +1,127 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="DsxivDesktop.Ui.App"
+             RequestedThemeVariant="Dark">
+  <!-- DS-XIV Desktop's look: the logo kit's colors (assets/branding/README.md) on near-black -->
+  <Application.Resources>
+    <SolidColorBrush x:Key="Bg">#07090C</SolidColorBrush>
+    <SolidColorBrush x:Key="Side">#000000</SolidColorBrush>
+    <SolidColorBrush x:Key="Card">#0D141B</SolidColorBrush>
+    <SolidColorBrush x:Key="CardEdge">#1B2733</SolidColorBrush>
+    <SolidColorBrush x:Key="Ink">#E6EBF2</SolidColorBrush>
+    <SolidColorBrush x:Key="Muted">#8C99AA</SolidColorBrush>
+    <SolidColorBrush x:Key="Accent">#5BB8EC</SolidColorBrush>
+    <SolidColorBrush x:Key="AccentHover">#8FD3F7</SolidColorBrush>
+    <SolidColorBrush x:Key="AccentDeep">#2F86C4</SolidColorBrush>
+    <SolidColorBrush x:Key="Good">#4CC38A</SolidColorBrush>
+    <SolidColorBrush x:Key="Warn">#E8B04B</SolidColorBrush>
+    <SolidColorBrush x:Key="Bad">#E5484D</SolidColorBrush>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#5BB8EC" RegionColor="#07090C" AltHigh="#07090C" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource Bg}" />
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.h1">
+      <Setter Property="FontSize" Value="26" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.h2">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="LineHeight" Value="19" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="1.2" />
+    </Style>
+
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{StaticResource Card}" />
+      <Setter Property="BorderBrush" Value="{StaticResource CardEdge}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="20" />
+    </Style>
+
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="16,9" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Background" Value="#16202A" />
+      <Setter Property="BorderBrush" Value="{StaticResource CardEdge}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#1E2C39" />
+      <Setter Property="BorderBrush" Value="#2B3C4D" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="#03121C" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentHover}" />
+      <Setter Property="Foreground" Value="#03121C" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3A1418" />
+      <Setter Property="BorderBrush" Value="{StaticResource Bad}" />
+    </Style>
+
+    <!-- the sidebar's pages -->
+    <Style Selector="Button.nav">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="14,11" />
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#0D141B" />
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    </Style>
+    <Style Selector="Button.nav.on">
+      <Setter Property="Background" Value="#0F1E2A" />
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    </Style>
+    <Style Selector="Button.nav.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#12263A" />
+    </Style>
+
+    <Style Selector="ComboBox, TextBox, NumericUpDown">
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Background" Value="#0A1016" />
+      <Setter Property="BorderBrush" Value="{StaticResource CardEdge}" />
+    </Style>
+    <Style Selector="ToggleSwitch">
+      <Setter Property="OnContent" Value="" />
+      <Setter Property="OffContent" Value="" />
+    </Style>
+    <Style Selector="ProgressBar">
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+      <Setter Property="Background" Value="#16202A" />
+      <Setter Property="MinHeight" Value="4" />
+      <Setter Property="Height" Value="4" />
+      <Setter Property="CornerRadius" Value="2" />
+    </Style>
+  </Application.Styles>
+</Application>

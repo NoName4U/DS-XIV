@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Microsoft.Win32;
 
 namespace DsxivDesktop
 {
@@ -34,7 +33,10 @@ namespace DsxivDesktop
         public bool AwayFromHome { get; set; } = true;
         /// <summary>"Play anywhere": the embedded Tailscale device (dsxiv-net.exe), so the handheld connects from any network</summary>
         public bool PlayAnywhere { get; set; }
+        /// <summary>start DS-XIV Desktop (in the tray) when the computer starts (the name is from when it was Windows-only)</summary>
         public bool StartWithWindows { get; set; }
+        /// <summary>Linux: the stream server to run, if not the one on PATH (an AppImage, say). Empty = find it.</summary>
+        public string SunshinePath { get; set; } = "";
         /// <summary>look for a newer DS-XIV Desktop on GitHub at start and every few hours</summary>
         public bool CheckForUpdates { get; set; } = true;
         /// <summary>the monitor to stream: a Sunshine display device id, empty = Windows' main monitor</summary>
@@ -48,8 +50,13 @@ namespace DsxivDesktop
         public int CompanionPort { get; set; } = 11436;
         public List<PairedDevice> Devices { get; set; } = new List<PairedDevice>();
 
-        public static string DefaultXivLauncher => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XIVLauncher", "XIVLauncher.exe");
+        /// <summary>on Linux, a "flatpak:" path runs that Flatpak (XIVLauncher's recommended install there)</summary>
+        public const string FlatpakPrefix = "flatpak:";
+        public const string XivLauncherFlatpak = FlatpakPrefix + "dev.goats.xivlauncher";
+
+        public static string DefaultXivLauncher => OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XIVLauncher", "XIVLauncher.exe")
+            : (Platform.FindOnPath("xivlauncher-core") ?? Platform.FindOnPath("xivlauncher") ?? XivLauncherFlatpak);
 
         public static string DefaultOfficial => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
@@ -68,7 +75,8 @@ namespace DsxivDesktop
             catch (Exception e) { Log.W("settings: " + e.Message); }
             s ??= new Settings();
             s.Devices ??= new List<PairedDevice>();
-            if (string.IsNullOrEmpty(s.LaunchMethod)) s.LaunchMethod = LaunchSteam;
+            if (string.IsNullOrEmpty(s.LaunchMethod) || (s.LaunchMethod == LaunchOfficial && !OperatingSystem.IsWindows())) s.LaunchMethod = LaunchSteam;
+            s.SunshinePath ??= "";
             if (string.IsNullOrEmpty(s.XivLauncherPath)) s.XivLauncherPath = DefaultXivLauncher;
             if (string.IsNullOrEmpty(s.OfficialLauncherPath)) s.OfficialLauncherPath = DefaultOfficial;
             if (s.CompanionPort <= 0) s.CompanionPort = 11436;
@@ -85,6 +93,8 @@ namespace DsxivDesktop
                     Directory.CreateDirectory(Paths.DataDir);
                     var tmp = FilePath + ".tmp";
                     File.WriteAllText(tmp, Json.Write(this));
+                    // Linux: only this user may read it (it holds the stream server's login)
+                    if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                     if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null);
                     else File.Move(tmp, FilePath);
                 }
@@ -119,21 +129,6 @@ namespace DsxivDesktop
             Save();
         }
 
-        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string RunName = "DS-XIV Desktop";
-
-        public void ApplyStartWithWindows()
-        {
-            try
-            {
-                using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true))
-                {
-                    if (k == null) return;
-                    if (StartWithWindows) k.SetValue(RunName, "\"" + Paths.Exe + "\" --tray");
-                    else if (k.GetValue(RunName) != null) k.DeleteValue(RunName, false);
-                }
-            }
-            catch (Exception e) { Log.W("start with Windows: " + e.Message); }
-        }
+        public void ApplyStartWithWindows() => Platform.ApplyAutostart(StartWithWindows);
     }
 }

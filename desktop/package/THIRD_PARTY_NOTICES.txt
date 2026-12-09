@@ -2,15 +2,17 @@ DS-XIV Desktop: third-party notices
 ===================================
 
 DS-XIV Desktop is licensed under the GNU General Public License v3.0 (LICENSE.txt).
+[linux]
+[linux]Sunshine is not included on Linux: DS-XIV Desktop runs the one your distribution installs.
 
-Sunshine (@SUNSHINE_VERSION@), in the "sunshine" folder
-  https://github.com/LizardByte/Sunshine
-  Copyright LizardByte and contributors. GNU General Public License v3.0.
-  Unmodified official release (Sunshine-Windows-AMD64-lite.zip). Its source code for this exact version:
-  https://github.com/LizardByte/Sunshine/tree/@SUNSHINE_VERSION@
-  Its own third-party licences are in the sunshine folder.
-
-Tailscale (tsnet), in dsxiv-net.exe
+[win]Sunshine (@SUNSHINE_VERSION@), in the "sunshine" folder
+[win]  https://github.com/LizardByte/Sunshine
+[win]  Copyright LizardByte and contributors. GNU General Public License v3.0.
+[win]  Unmodified official release (Sunshine-Windows-AMD64-lite.zip). Its source code for this exact version:
+[win]  https://github.com/LizardByte/Sunshine/tree/@SUNSHINE_VERSION@
+[win]  Its own third-party licences are in the sunshine folder.
+[win]
+Tailscale (tsnet), in @NET@
   https://github.com/tailscale/tailscale
   Copyright (c) 2020 Tailscale Inc & AUTHORS. BSD 3-Clause License:
   Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
@@ -26,8 +28,28 @@ Tailscale (tsnet), in dsxiv-net.exe
   SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
   WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-  dsxiv-net.exe is built from DS-XIV's net/ folder; its Go dependencies and their licences are listed in net/go.mod.
+  @NET@ is built from DS-XIV's net/ folder; its Go dependencies and their licences are listed in net/go.mod.
   Tailscale is a trademark of Tailscale Inc. DS-XIV is not affiliated with Tailscale.
+
+The .NET runtime, built into DSXIVDesktop
+  https://github.com/dotnet/runtime. Copyright (c) .NET Foundation and Contributors. MIT License.
+
+Avalonia, SkiaSharp and HarfBuzzSharp (the window), built into DSXIVDesktop
+  https://github.com/AvaloniaUI/Avalonia, https://github.com/mono/SkiaSharp. Copyright (c) AvaloniaUI OÜ and
+  contributors; Copyright (c) Microsoft Corporation and Xamarin Inc. MIT License:
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+  documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+  persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice
+  and this permission notice shall be included in all copies or substantial portions of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+  WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+  COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+  OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Inter (the font), built into DSXIVDesktop
+  https://github.com/rsms/inter. Copyright (c) 2016 The Inter Project Authors. SIL Open Font License 1.1
+  (https://openfontlicense.org).
 
 DS Forever Desktop
   https://github.com/Jreese702/DS-Forever (GPL-3.0)

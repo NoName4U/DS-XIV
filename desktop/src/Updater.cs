@@ -37,10 +37,20 @@ namespace DsxivDesktop
         public const string ReleasesPage = "https://github.com/" + Repo + "/releases";
         const string OldSuffix = ".old";
 
+        /// <summary>
+        /// This system's download in a release: "DS-XIV-Desktop-x.y.z.zip" (Windows; the name DS-XIV Desktop 0.6 and older
+        /// look for, so they update into this one) or "DS-XIV-Desktop-Linux-x.y.z.tar.gz".
+        /// </summary>
+        public static bool IsOurAsset(string name)
+        {
+            if (!name.StartsWith("DS-XIV-Desktop-", StringComparison.OrdinalIgnoreCase)) return false;
+            if (OperatingSystem.IsWindows())
+                return name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && name.IndexOf("Linux", StringComparison.OrdinalIgnoreCase) < 0;
+            return name.StartsWith("DS-XIV-Desktop-Linux-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase);
+        }
+
         static HttpClient NewClient(TimeSpan timeout)
         {
-            // .NET Framework may not offer TLS 1.2 by default on older setups; GitHub needs it
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var http = new HttpClient { Timeout = timeout };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("DS-XIV-Desktop/" + Core.Version);
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
@@ -69,8 +79,7 @@ namespace DsxivDesktop
             {
                 if (!(o is Dictionary<string, object> asset)) continue;
                 var name = asset.Str("name") ?? "";
-                if (!name.StartsWith("DS-XIV-Desktop-", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                    continue;
+                if (!IsOurAsset(name)) continue;
                 var digest = asset.Str("digest");
                 return new UpdateInfo
                 {
@@ -122,7 +131,7 @@ namespace DsxivDesktop
             var work = Path.Combine(Path.GetTempPath(), "DS-XIV-update");
             if (Directory.Exists(work)) Directory.Delete(work, true);
             Directory.CreateDirectory(work);
-            var zip = Path.Combine(work, "update.zip");
+            var zip = Path.Combine(work, OperatingSystem.IsWindows() ? "update.zip" : "update.tar.gz");
 
             using (var http = NewClient(TimeSpan.FromMinutes(15)))
             using (var r = await http.GetAsync(u.ZipUrl, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
@@ -160,11 +169,19 @@ namespace DsxivDesktop
             }
 
             var unpack = Path.Combine(work, "files");
-            ZipFile.ExtractToDirectory(zip, unpack);
-            // the zip holds one folder, DS-XIV-Desktop\
-            var root = Directory.GetFiles(unpack, "DSXIVDesktop.exe", SearchOption.AllDirectories)
+            if (OperatingSystem.IsWindows()) ZipFile.ExtractToDirectory(zip, unpack);
+            else
+            {
+                Directory.CreateDirectory(unpack);
+                using (var f = File.OpenRead(zip))
+                using (var gz = new GZipStream(f, CompressionMode.Decompress))
+                    System.Formats.Tar.TarFile.ExtractToDirectory(gz, unpack, false); // keeps the programs' run permission
+            }
+            // the archive holds one folder, DS-XIV-Desktop
+            var exe = "DSXIVDesktop" + Platform.ExeSuffix;
+            var root = Directory.GetFiles(unpack, exe, SearchOption.AllDirectories)
                 .Select(Path.GetDirectoryName).OrderBy(d => d.Length).FirstOrDefault();
-            if (root == null) throw new Exception("the update has no DSXIVDesktop.exe in it.");
+            if (root == null) throw new Exception("the update has no " + exe + " in it.");
             return root;
         }
 
@@ -208,7 +225,7 @@ namespace DsxivDesktop
         public static void Relaunch(bool showWindow)
         {
             var args = "--wait-pid " + Process.GetCurrentProcess().Id + " --updated" + (showWindow ? "" : " --tray");
-            Process.Start(new ProcessStartInfo(Paths.Exe, args) { UseShellExecute = false, WorkingDirectory = Paths.AppDir });
+            Process.Start(new ProcessStartInfo(Paths.Exe, args) { UseShellExecute = false, WorkingDirectory = Paths.AppDir })?.Dispose();
         }
 
         /// <summary>Called at start: removes the .old files an update left behind (they were in use until now).</summary>

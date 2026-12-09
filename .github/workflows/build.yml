@@ -72,27 +72,34 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
 
-      - name: Build DS-XIV Desktop
-        run: dotnet build desktop/DsxivDesktop.csproj -c Release -o build/desktop
+      # One self-contained program per platform (the .NET runtime is inside: nothing to install)
+      - name: Build DS-XIV Desktop (Windows and Linux)
+        run: |
+          dotnet publish desktop/DsxivDesktop.csproj -c Release -r win-x64 -o build/win
+          dotnet publish desktop/DsxivDesktop.csproj -c Release -r linux-x64 -o build/linux
+          test -f build/win/DSXIVDesktop.exe && test -x build/linux/DSXIVDesktop
 
-      # "Play anywhere": the embedded Tailscale device (net/), tested here and cross-compiled for Windows
+      # "Play anywhere": the embedded Tailscale device (net/), tested here and built for both platforms
       - uses: actions/setup-go@v5
         with:
           go-version-file: net/go.mod
           cache-dependency-path: net/go.sum
 
-      - name: Test and build dsxiv-net.exe
+      - name: Test and build dsxiv-net
         working-directory: net
         run: |
           go vet ./...
           go test -count=1 ./...
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags ts_omit_logtail -trimpath \
-            -ldflags "-H windowsgui -s -w" -o ../build/desktop/dsxiv-net.exe ./cmd/dsxiv-net
+            -ldflags "-H windowsgui -s -w" -o ../build/win/dsxiv-net.exe ./cmd/dsxiv-net
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags ts_omit_logtail -trimpath \
+            -ldflags "-s -w" -o ../build/linux/dsxiv-net ./cmd/dsxiv-net
 
-      # The pinned Sunshine release (desktop/sunshine.lock), checked against its SHA-256.
-      - name: Fetch Sunshine
+      # The pinned Sunshine release for Windows (desktop/sunshine.lock), checked against its SHA-256.
+      # On Linux DS-XIV Desktop runs the Sunshine the distribution installs.
+      - name: Fetch Sunshine (Windows)
         run: |
           eval "$(grep -E '^(version|asset|sha256)=' desktop/sunshine.lock)"
           curl -fsSL -o sunshine.zip "https://github.com/LizardByte/Sunshine/releases/download/${version}/${asset}"
@@ -104,20 +111,39 @@ jobs:
       - name: Package
         run: |
           VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' desktop/DsxivDesktop.csproj)
-          STAGE="out/DS-XIV-Desktop"
+          NOTICES=desktop/package/THIRD_PARTY_NOTICES.txt
+          mkdir -p out
+
+          # Windows: a zip (the name is what DS-XIV Desktop's updater looks for, 0.6 included)
+          STAGE="out/win/DS-XIV-Desktop"
           mkdir -p "$STAGE"
-          cp build/desktop/DSXIVDesktop.exe build/desktop/DSXIVDesktop.exe.config build/desktop/dsxiv-net.exe "$STAGE/"
+          cp build/win/DSXIVDesktop.exe build/win/dsxiv-net.exe "$STAGE/"
           cp -r build/sunshine "$STAGE/sunshine"
           cp LICENSE "$STAGE/LICENSE.txt"
-          sed "s/@SUNSHINE_VERSION@/${SUNSHINE_VERSION}/g" desktop/package/THIRD_PARTY_NOTICES.txt > "$STAGE/THIRD_PARTY_NOTICES.txt"
+          sed -e '/^\[linux\]/d' -e 's/^\[win\]//' -e "s/@SUNSHINE_VERSION@/${SUNSHINE_VERSION}/g" -e 's/@NET@/dsxiv-net.exe/g' \
+            "$NOTICES" > "$STAGE/THIRD_PARTY_NOTICES.txt"
           cp desktop/package/README.txt "$STAGE/README.txt"
-          (cd out && zip -qr "DS-XIV-Desktop-${VERSION}.zip" DS-XIV-Desktop)
-          rm -rf "$STAGE"
+          (cd out/win && zip -qr "../DS-XIV-Desktop-${VERSION}.zip" DS-XIV-Desktop)
+
+          # Linux: a tar.gz, which keeps the programs executable
+          STAGE="out/linux/DS-XIV-Desktop"
+          mkdir -p "$STAGE"
+          cp build/linux/DSXIVDesktop build/linux/dsxiv-net "$STAGE/"
+          chmod 755 "$STAGE/DSXIVDesktop" "$STAGE/dsxiv-net"
+          cp LICENSE "$STAGE/LICENSE.txt"
+          sed -e '/^\[win\]/d' -e 's/^\[linux\]//' -e 's/@NET@/dsxiv-net/g' "$NOTICES" > "$STAGE/THIRD_PARTY_NOTICES.txt"
+          cp desktop/package/README-linux.txt "$STAGE/README.txt"
+          tar -C out/linux -czf "out/DS-XIV-Desktop-Linux-${VERSION}.tar.gz" --owner=0 --group=0 DS-XIV-Desktop
+
+          rm -rf out/win out/linux
+          ls -la out
 
       - uses: actions/upload-artifact@v4
         with:
           name: desktop
-          path: out/*.zip
+          path: |
+            out/*.zip
+            out/*.tar.gz
 
   release:
     needs: [android, desktop]
@@ -152,7 +178,8 @@ jobs:
             echo
             echo "### Downloads"
             echo "- **DS-XIV-(version).apk**: install on the handheld or phone."
-            echo "- **DS-XIV-Desktop-(version).zip**: unzip on the PC (keep the folder together) and run DSXIVDesktop.exe."
+            echo "- **DS-XIV-Desktop-(version).zip**: for a Windows PC. Unzip it (keep the folder together) and run DSXIVDesktop.exe."
+            echo "- **DS-XIV-Desktop-Linux-(version).tar.gz**: for a Linux PC (x64). Install Sunshine from your distribution, extract this and run DSXIVDesktop. See README.txt inside."
           }
           { cat section.md; downloads; } > notes.md
           cat notes.md

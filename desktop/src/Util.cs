@@ -8,27 +8,53 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using System.Web.Script.Serialization;
+using System.Text.Json;
 
 namespace DsxivDesktop
 {
-    /// <summary>JSON through .NET Framework's own serializer: objects come back as Dictionary&lt;string, object&gt;, arrays as object[].</summary>
+    /// <summary>JSON with System.Text.Json: objects come back as Dictionary&lt;string, object&gt;, arrays as object[],
+    /// whole numbers as long (the shapes the rest of the app reads).</summary>
     public static class Json
     {
-        static readonly JavaScriptSerializer S = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
+        static readonly JsonSerializerOptions ReadOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 
-        public static string Write(object o) => S.Serialize(o);
+        public static string Write(object o) => JsonSerializer.Serialize(o);
 
-        public static Dictionary<string, object> Obj(string text)
+        /// <summary>any JSON value as plain objects, or null if it isn't JSON</summary>
+        public static object Parse(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
-            try { return S.DeserializeObject(text) as Dictionary<string, object>; }
+            try
+            {
+                using (var doc = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true }))
+                    return Plain(doc.RootElement);
+            }
             catch (Exception) { return null; }
         }
 
+        static object Plain(JsonElement e)
+        {
+            switch (e.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    var d = new Dictionary<string, object>();
+                    foreach (var p in e.EnumerateObject()) d[p.Name] = Plain(p.Value);
+                    return d;
+                case JsonValueKind.Array:
+                    return e.EnumerateArray().Select(Plain).ToArray();
+                case JsonValueKind.String: return e.GetString();
+                case JsonValueKind.Number: return e.TryGetInt64(out var l) ? (object)l : e.GetDouble();
+                case JsonValueKind.True: return true;
+                case JsonValueKind.False: return false;
+                default: return null;
+            }
+        }
+
+        public static Dictionary<string, object> Obj(string text) => Parse(text) as Dictionary<string, object>;
+
         public static T Read<T>(string text) where T : class
         {
-            try { return S.Deserialize<T>(text); }
+            try { return JsonSerializer.Deserialize<T>(text, ReadOptions); }
             catch (Exception) { return null; }
         }
 
@@ -78,24 +104,44 @@ namespace DsxivDesktop
 
     public static class Paths
     {
-        /// <summary>%LOCALAPPDATA%\DS-XIV: settings, log, and the private Sunshine's files</summary>
-        public static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DS-XIV");
+        /// <summary>Windows: %LOCALAPPDATA%\DS-XIV. Linux: ~/.local/share/DS-XIV. Settings, log, and the private Sunshine's files.</summary>
+        public static string DataDir { get; } = FindDataDir();
 
-        public static string AppDir => AppDomain.CurrentDomain.BaseDirectory;
-
-        public static string Exe => System.Reflection.Assembly.GetExecutingAssembly().Location;
-
-        /// <summary>the folder holding the bundled sunshine.exe (sunshine\Sunshine\sunshine.exe in the release zip), or null</summary>
-        public static string SunshineDir()
+        static string FindDataDir()
         {
+            var d = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            // never a folder relative to wherever it was started from (an empty answer happens without a home folder)
+            if (string.IsNullOrEmpty(d) || !Path.IsPathRooted(d))
+            {
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                d = !string.IsNullOrEmpty(home) ? Path.Combine(home, ".local", "share") : Path.Combine(Path.GetTempPath(), "dsxiv-" + Environment.UserName);
+            }
+            return Path.Combine(d, "DS-XIV");
+        }
+
+        public static string AppDir => AppContext.BaseDirectory;
+
+        /// <summary>this program's file (DSXIVDesktop.exe, or DSXIVDesktop on Linux)</summary>
+        public static string Exe => Environment.ProcessPath;
+
+        /// <summary>
+        /// The stream server to run, or null. Windows: the bundled sunshine.exe (sunshine\Sunshine\sunshine.exe in the
+        /// release zip). Linux: the one picked in Settings, else Sunshine installed by the distribution's package (on PATH),
+        /// else one in a "sunshine" folder next to DS-XIV Desktop.
+        /// </summary>
+        public static string SunshineExe(string custom)
+        {
+            var name = "sunshine" + Platform.ExeSuffix;
+            if (!OperatingSystem.IsWindows())
+            {
+                if (!string.IsNullOrWhiteSpace(custom) && System.IO.File.Exists(custom)) return custom;
+                var installed = Platform.FindOnPath("sunshine");
+                if (installed != null) return installed;
+            }
             var root = Path.Combine(AppDir, "sunshine");
             if (!Directory.Exists(root)) return null;
-            if (System.IO.File.Exists(Path.Combine(root, "sunshine.exe"))) return root;
-            try
-            {
-                var hit = Directory.GetFiles(root, "sunshine.exe", SearchOption.AllDirectories).FirstOrDefault();
-                return hit == null ? null : Path.GetDirectoryName(hit);
-            }
+            if (System.IO.File.Exists(Path.Combine(root, name))) return Path.Combine(root, name);
+            try { return Directory.GetFiles(root, name, SearchOption.AllDirectories).FirstOrDefault(); }
             catch (Exception) { return null; }
         }
     }
@@ -133,9 +179,15 @@ namespace DsxivDesktop
             return diff == 0;
         }
 
+        // Windows: DPAPI (only this Windows account can read it). Linux has no such store for a background program, so the
+        // value is kept as is, marked "plain:", in settings.json, which only this user can read (see Settings.Save).
+        // It's the login of the private stream server's web page, which only answers this PC.
+        const string PlainPrefix = "plain:";
+
         public static string Protect(string plain)
         {
             if (string.IsNullOrEmpty(plain)) return "";
+            if (!OperatingSystem.IsWindows()) return PlainPrefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(plain));
             var data = ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), null, DataProtectionScope.CurrentUser);
             return Convert.ToBase64String(data);
         }
@@ -143,7 +195,13 @@ namespace DsxivDesktop
         public static string Unprotect(string stored)
         {
             if (string.IsNullOrEmpty(stored)) return "";
-            try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored), null, DataProtectionScope.CurrentUser)); }
+            try
+            {
+                if (stored.StartsWith(PlainPrefix, StringComparison.Ordinal))
+                    return Encoding.UTF8.GetString(Convert.FromBase64String(stored.Substring(PlainPrefix.Length)));
+                if (!OperatingSystem.IsWindows()) return "";
+                return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored), null, DataProtectionScope.CurrentUser));
+            }
             catch (Exception) { return ""; }
         }
     }
