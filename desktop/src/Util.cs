@@ -126,23 +126,105 @@ namespace DsxivDesktop
 
         /// <summary>
         /// The stream server to run, or null. Windows: the bundled sunshine.exe (sunshine\Sunshine\sunshine.exe in the
-        /// release zip). Linux: the one picked in Settings, else Sunshine installed by the distribution's package (on PATH),
-        /// else one in a "sunshine" folder next to DS-XIV Desktop.
+        /// release zip). Linux: the one picked in Settings, else the first that FindSunshine finds.
         /// </summary>
         public static string SunshineExe(string custom)
         {
-            var name = "sunshine" + Platform.ExeSuffix;
             if (!OperatingSystem.IsWindows())
             {
-                if (!string.IsNullOrWhiteSpace(custom) && System.IO.File.Exists(custom)) return custom;
-                var installed = Platform.FindOnPath("sunshine");
-                if (installed != null) return installed;
+                if (!string.IsNullOrWhiteSpace(custom) && SunshineExists(custom)) return custom;
+                return FindSunshine().FirstOrDefault();
             }
+            var name = "sunshine.exe";
             var root = Path.Combine(AppDir, "sunshine");
             if (!Directory.Exists(root)) return null;
             if (System.IO.File.Exists(Path.Combine(root, name))) return Path.Combine(root, name);
             try { return Directory.GetFiles(root, name, SearchOption.AllDirectories).FirstOrDefault(); }
             catch (Exception) { return null; }
+        }
+
+        /// <summary>Sunshine's Flatpak ids: Flathub's (what Discover and GNOME Software install), then an older one</summary>
+        static readonly string[] SunshineFlatpaks = { "dev.lizardbyte.app.Sunshine", "dev.lizardbyte.sunshine" };
+
+        /// <summary>
+        /// Linux: every Sunshine on this PC, best first: the distribution's package (on PATH or the usual folders), the
+        /// Flatpak (Discover on the Steam Deck installs that one), Homebrew's, then AppImages in the home folder's usual places
+        /// and one in a "sunshine" folder next to DS-XIV Desktop. A Flatpak comes back as "flatpak:" and its id.
+        /// </summary>
+        public static List<string> FindSunshine()
+        {
+            var found = new List<string>();
+            void Add(string f)
+            {
+                if (f != null && !found.Contains(f) && SunshineExists(f)) found.Add(f);
+            }
+            Add(Platform.FindOnPath("sunshine"));
+            foreach (var d in new[] { "/usr/bin", "/usr/local/bin", "/opt/sunshine", "/opt/sunshine/bin" }) Add(Path.Combine(d, "sunshine"));
+            foreach (var id in SunshineFlatpaks) Add(Settings.FlatpakPrefix + id);
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            Add("/home/linuxbrew/.linuxbrew/bin/sunshine");
+            if (!string.IsNullOrEmpty(home))
+            {
+                Add(Path.Combine(home, ".linuxbrew/bin/sunshine"));
+                Add(Path.Combine(home, ".local/bin/sunshine"));
+                foreach (var d in new[] { "", "Applications", "AppImages", "Downloads", "Desktop", ".local/bin", "Apps", "bin" })
+                    foreach (var f in AppImagesIn(Path.Combine(home, d))) Add(f);
+            }
+            foreach (var f in AppImagesIn("/opt")) Add(f);
+            var root = Path.Combine(AppDir, "sunshine");
+            Add(Path.Combine(root, "sunshine"));
+            foreach (var f in AppImagesIn(root)) Add(f);
+            return found;
+        }
+
+        static IEnumerable<string> AppImagesIn(string dir)
+        {
+            try
+            {
+                if (!Directory.Exists(dir)) return Array.Empty<string>();
+                return Directory.EnumerateFiles(dir)
+                    .Where(f => Path.GetFileName(f).StartsWith("sunshine", StringComparison.OrdinalIgnoreCase)
+                             && f.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase) // the newest version's name sorts last
+                    .ToList();
+            }
+            catch (Exception) { return Array.Empty<string>(); }
+        }
+
+        /// <summary>true if this Sunshine is there: a program file, or a "flatpak:" id that is installed (for the PC or the user)</summary>
+        public static bool SunshineExists(string exe)
+        {
+            if (string.IsNullOrEmpty(exe)) return false;
+            var id = FlatpakId(exe);
+            if (id == null) return System.IO.File.Exists(exe);
+            if (Platform.FindOnPath("flatpak") == null) return false;
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return Directory.Exists(Path.Combine("/var/lib/flatpak/app", id, "current"))
+                || (!string.IsNullOrEmpty(home) && Directory.Exists(Path.Combine(home, ".local/share/flatpak/app", id, "current")));
+        }
+
+        /// <summary>the Flatpak id of a "flatpak:" path, else null</summary>
+        public static string FlatpakId(string exe) =>
+            exe != null && exe.StartsWith(Settings.FlatpakPrefix, StringComparison.Ordinal) ? exe.Substring(Settings.FlatpakPrefix.Length) : null;
+
+        /// <summary>how to show a Sunshine to the player</summary>
+        public static string SunshineLabel(string exe)
+        {
+            var id = FlatpakId(exe);
+            return id != null ? "Flatpak (" + id + ")" : exe;
+        }
+
+        /// <summary>Linux: makes a downloaded AppImage runnable (browsers save it without the "run" permission)</summary>
+        public static void MakeRunnable(string file)
+        {
+            if (OperatingSystem.IsWindows() || FlatpakId(file) != null) return;
+            try
+            {
+                var mode = System.IO.File.GetUnixFileMode(file);
+                const UnixFileMode x = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+                if ((mode & UnixFileMode.UserExecute) == 0) System.IO.File.SetUnixFileMode(file, mode | x);
+            }
+            catch (Exception e) { Log.W("chmod " + file + ": " + e.Message); }
         }
     }
 

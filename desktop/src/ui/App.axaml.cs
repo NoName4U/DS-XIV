@@ -41,6 +41,9 @@ namespace DsxivDesktop.Ui
             window.InstallUpdate += InstallUpdate;
             MakeTray();
 
+            // the desktop session ends (log out, restart, shut down): quit instead of hiding in the tray
+            if (life != null) life.ShutdownRequested += (s, e) => EndingSession();
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => { try { core.Dispose(); } catch (Exception) { } };
             core.ShowRequested += () => Dispatcher.UIThread.Post(ShowWindow);
             core.UpdateFound += u => Dispatcher.UIThread.Post(() =>
             {
@@ -92,6 +95,17 @@ namespace DsxivDesktop.Ui
 
         /// <summary>set once DS-XIV Desktop is on its way out, so the window's close doesn't hide it or quit twice</summary>
         public bool Quitting { get; private set; }
+
+        /// <summary>the computer is logging out or shutting down: stop everything now and let the session close us</summary>
+        public void EndingSession()
+        {
+            if (Quitting) return;
+            Log.I("the session is ending: quitting");
+            Quitting = true;
+            if (tray != null) tray.IsVisible = false;
+            try { core.Dispose(); } catch (Exception e) { Log.W("quit: " + e.Message); }
+            Dispatcher.UIThread.Post(() => life?.Shutdown(0));
+        }
 
         public void Quit()
         {

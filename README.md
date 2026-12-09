@@ -20,7 +20,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.7.5, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself, and the Linux version is new: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.7.6, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself, and the Linux version is new: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## Contents
 
@@ -43,7 +43,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 ## What you need
 
 - **A Windows 10 or 11 PC** with FFXIV installed. Nothing else to install: DS-XIV Desktop brings its own streaming server. A graphics card from the last several years (NVIDIA, AMD or Intel) handles the video.
-- **Or a Linux PC** (x64) running FFXIV through Steam (Proton) or XIVLauncher.Core, with [Sunshine](https://github.com/LizardByte/Sunshine) installed from your distribution. See [On a Linux PC](#on-a-linux-pc).
+- **Or a Linux PC** (x64) running FFXIV through Steam (Proton) or XIVLauncher.Core, with [Sunshine](https://github.com/LizardByte/Sunshine) installed (from your distribution, Discover/Flathub, or an AppImage). See [On a Linux PC](#on-a-linux-pc).
 - **An Android device**: a dual-screen handheld like the Retroid Pocket Duo, or any phone (Android 5.0 or newer).
 - **For the companion screen:** [XIVLauncher](https://goatcorp.github.io/) with Dalamud and the [XIV Duo](https://github.com/NoName4U/XIV-Duo) plugin. The stream itself works without them.
 - **For the controller (Windows):** the **ViGEmBus** driver on the PC (DS-XIV Desktop tells you if it's missing and links it). It lets the PC see the handheld's controller as an Xbox controller. Its author has retired it, but it still works on Windows 10 and 11, and the streaming server DS-XIV uses needs it.
@@ -64,9 +64,9 @@ DS-XIV Desktop lives in the tray. Turn on **Start DS-XIV Desktop with Windows** 
 
 ### On a Linux PC
 
-1. Install **Sunshine** from your distribution or its [releases page](https://github.com/LizardByte/Sunshine/releases) (.deb, .rpm, Arch package or Flatpak). Don't set it up: DS-XIV Desktop runs its own copy with its own settings and ports, and leaves yours alone. An AppImage works too: pick it under **Settings → Linux setup → Choose**.
+1. Install **Sunshine** from your distribution or its [releases page](https://github.com/LizardByte/Sunshine/releases) (.deb, .rpm, Arch package or Flatpak). On the **Steam Deck**, install it from **Discover** in Desktop Mode. Don't set it up: DS-XIV Desktop runs its own copy with its own settings and ports, and leaves yours alone. It finds the package, the Flatpak or an AppImage in your home folder or Downloads by itself; if not, use **Settings → Linux setup → Search** (or **Choose...** to pick it).
 2. Download **DS-XIV-Desktop-Linux-(version).tar.gz**, extract it somewhere permanent (for example `~/Applications`), and run **DSXIVDesktop**. It adds itself to your app menu.
-3. In **Settings → Linux setup**, click **Fix** next to anything red. Each asks for your password once:
+3. In **Settings → Linux setup**, click **Fix** next to anything red. Each asks for your password once (on the Steam Deck, set one first: type `passwd` in Konsole):
    - **Virtual controller** lets the handheld's controller work in game (a udev rule for `/dev/uinput`).
    - **Screen capture** lets Sunshine capture the screen, if it can't yet.
 4. Pick how FFXIV starts: **Steam** (Proton) or **XIVLauncher** (XIVLauncher.Core; its Flatpak works too). The one-time password works with XIVLauncher.Core the same way.

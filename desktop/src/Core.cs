@@ -199,11 +199,35 @@ namespace DsxivDesktop
             return null;
         }
 
+        /// <summary>Linux: runs another Sunshine (one found or picked in Settings) from now on, without restarting the app.</summary>
+        public void UseSunshine(string exe)
+        {
+            Settings.SunshinePath = exe ?? "";
+            Settings.Save();
+            Log.I("stream server: " + (exe == null ? "none" : Paths.SunshineLabel(exe)));
+            Sunshine.Stop();
+            Files.Exe = exe;
+            if (Sunshine.Available)
+            {
+                try { File.Delete(Files.LogFile); } catch (Exception) { }
+                if (!Sunshine.SetCredentials(Settings.SunshineUser, Crypto.Unprotect(Settings.SunshinePassProtected)))
+                    Log.W("sunshine: couldn't set its login");
+                Sunshine.MarkHealthy();
+            }
+            Sunshine.Start();
+            Raise();
+        }
+
         /// <summary>Linux: gives Sunshine's program the capture permission, then restarts it.</summary>
         public async Task<string> FixCapture()
         {
             var exe = Files?.Exe;
             if (exe == null) return "Sunshine isn't installed.";
+            if (Paths.FlatpakId(exe) != null)
+                return "Sunshine from Discover or another app store (a Flatpak) can't be given this permission. "
+                     + "On a desktop that uses X11 (the Steam Deck's Desktop Mode does) it captures the screen without it. "
+                     + "Otherwise install Sunshine from your distribution or its AppImage (github.com/LizardByte/Sunshine/releases), "
+                     + "then use Search in Linux setup.";
             string real;
             try { real = new FileInfo(exe).ResolveLinkTarget(true)?.FullName ?? exe; } catch (Exception) { real = exe; }
             var err = await Platform.RunAsAdmin("setcap cap_sys_admin+p '" + real.Replace("'", "'\\''") + "'").ConfigureAwait(false);
@@ -602,8 +626,12 @@ namespace DsxivDesktop
         /// <summary>a check found a newer release (raised on a background thread)</summary>
         public event Action<UpdateInfo> UpdateFound;
 
+        bool disposed;
+
         public void Dispose()
         {
+            if (disposed) return;
+            disposed = true;
             updateTimer?.Dispose();
             upnpTimer?.Dispose();
             tick?.Dispose();

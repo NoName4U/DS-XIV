@@ -2,6 +2,17 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.7.6] - 2026-12-09
+
+### DS-XIV Desktop on Linux
+- **Finds Sunshine from Discover (the Steam Deck's app store) and other Flatpak installs.** Before, it only looked for Sunshine installed by the distribution.
+- **A new Search button** in Settings → Linux setup looks for Sunshine everywhere it usually is: the distribution's package, the Flatpak, Homebrew, and Sunshine AppImages in your home folder, Downloads, Desktop or Applications. It starts using the one it finds right away, with no restart. **Choose...** also takes effect right away now.
+- **An AppImage you downloaded doesn't need its "run" permission set by hand** anymore: DS-XIV Desktop sets it.
+- **Fixed: DS-XIV Desktop stopped the computer from logging out, restarting or shutting down** ("Logout canceled by DS-XIV Desktop"). It now quits when the session ends.
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.7.5] - 2026-12-09
 
 ### A redesigned app on the handheld

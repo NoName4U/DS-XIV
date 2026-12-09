@@ -74,6 +74,12 @@ namespace DsxivDesktop.Ui
             {
                 // closing the window keeps DS-XIV Desktop running in the tray, where there is one
                 if (!(Application.Current is App app) || app.Quitting) return;
+                // logging out or shutting down: never stand in the way (KDE says "logout canceled by DS-XIV Desktop")
+                if (e.CloseReason == WindowCloseReason.OSShutdown || e.CloseReason == WindowCloseReason.ApplicationShutdown)
+                {
+                    app.EndingSession();
+                    return;
+                }
                 if (app.HasTray) { e.Cancel = true; Hide(); }
                 else app.Quit();
             };
@@ -531,6 +537,7 @@ namespace DsxivDesktop.Ui
             {
                 lxSunshine = new StatusLine("Stream server (Sunshine)");
                 lxSunshine.Actions.Children.Add(B("Install Sunshine", () => Platform.Open("https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2getting__started.html")));
+                lxSunshine.Actions.Children.Add(B("Search", SearchSunshine));
                 lxSunshine.Actions.Children.Add(B("Choose...", ChooseSunshine));
                 lxPad = new StatusLine("Virtual controller");
                 lxPadFix = B("Fix", FixPad, "primary");
@@ -591,9 +598,27 @@ namespace DsxivDesktop.Ui
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose Sunshine (its program or AppImage)", AllowMultiple = false });
             var f = files.FirstOrDefault()?.TryGetLocalPath();
             if (f == null) return;
-            core.Settings.SunshinePath = f;
-            core.Settings.Save();
-            await Dialogs.Alert(this, "Sunshine chosen", "Restart DS-XIV Desktop to use it (Quit from the tray, then open it again).");
+            await Task.Run(() => core.UseSunshine(f));
+            RefreshSettings();
+        }
+
+        /// <summary>looks for Sunshine in the usual places (the package, the Flatpak, AppImages) and uses the best one</summary>
+        async void SearchSunshine()
+        {
+            var found = await Task.Run(() => Paths.FindSunshine());
+            if (found.Count == 0)
+            {
+                await Dialogs.Alert(this, "Sunshine wasn't found",
+                    "It isn't installed as a package or Flatpak, and there's no Sunshine AppImage in your home folder, Downloads, "
+                    + "Desktop or Applications. Install it (Install Sunshine shows how), or use Choose... to pick its program.");
+                return;
+            }
+            var pick = found[0];
+            if (pick != core.Files.Exe || !core.Sunshine.Running) await Task.Run(() => core.UseSunshine(pick));
+            RefreshSettings();
+            await Dialogs.Alert(this, "Sunshine found",
+                "Using " + Paths.SunshineLabel(pick) + "."
+                + (found.Count > 1 ? "\n\nAlso found: " + string.Join(", ", found.Skip(1).Select(Paths.SunshineLabel)) + ". Use Choose... for one of those." : ""));
         }
 
         async void FixCapture()
@@ -672,7 +697,7 @@ namespace DsxivDesktop.Ui
             var sun = core.Sunshine;
             bool have = sun != null && sun.Available;
             lxSunshine.Set(have ? (sun.Running ? "good" : "warn") : "bad",
-                have ? core.Files.Exe + " · " + sun.Status : "Not installed. Install Sunshine from your distribution (or its website), then restart DS-XIV Desktop.");
+                have ? Paths.SunshineLabel(core.Files.Exe) + " · " + sun.Status : "Not found. Install Sunshine (from your distribution, Discover or its website), then click Search.");
             var p = Core.PadDriver;
             lxPad.Set(p == "ok" ? "good" : "bad", p == "ok" ? "Allowed (/dev/uinput)." : "Not allowed yet: the handheld's controller won't work in game.");
             lxPadFix.IsVisible = p != "ok";

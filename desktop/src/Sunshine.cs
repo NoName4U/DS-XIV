@@ -23,7 +23,7 @@ namespace DsxivDesktop
         /// <summary>the stream server's program: the bundled sunshine.exe on Windows; on Linux the installed one (or the one
         /// picked in Settings). Null if there is none.</summary>
         public string Exe;
-        public string ExeDir => Exe == null ? null : Path.GetDirectoryName(Exe);
+        public string ExeDir => Exe == null || Paths.FlatpakId(Exe) != null ? null : Path.GetDirectoryName(Exe);
         public string DataDir => Path.Combine(Paths.DataDir, "sunshine");
         public string Conf => Path.Combine(DataDir, "sunshine.conf");
         public string State => Path.Combine(DataDir, "sunshine_state.json");
@@ -167,7 +167,7 @@ namespace DsxivDesktop
 
         public SunshineHost(SunshineFiles files) { this.files = files; }
 
-        public bool Available => files.Exe != null && File.Exists(files.Exe);
+        public bool Available => Paths.SunshineExists(files.Exe);
         public bool Running { get { lock (gate) return proc != null && !proc.HasExited; } }
 
         void Say(string s)
@@ -181,9 +181,21 @@ namespace DsxivDesktop
         {
             // Linux: setpriv ends Sunshine if DS-XIV Desktop goes away without stopping it (Windows uses a job object)
             var setpriv = OperatingSystem.IsLinux() ? Platform.FindOnPath("setpriv") : null;
+            // a Flatpak runs through "flatpak run" (its sandbox ends with it); an AppImage needs the "run" permission
+            var flatpakId = Paths.FlatpakId(files.Exe);
+            string exe = files.Exe;
+            if (flatpakId != null)
+            {
+                exe = Platform.FindOnPath("flatpak") ?? "flatpak";
+                args = "run " + flatpakId + " " + args;
+            }
+            else
+            {
+                Paths.MakeRunnable(exe);
+            }
             var psi = setpriv != null
-                ? new ProcessStartInfo(setpriv, "--pdeathsig KILL -- \"" + files.Exe + "\" " + args)
-                : new ProcessStartInfo(files.Exe, args);
+                ? new ProcessStartInfo(setpriv, "--pdeathsig KILL -- \"" + exe + "\" " + args)
+                : new ProcessStartInfo(exe, args);
             // Windows: Sunshine finds its assets/ (web files, shaders) from its own folder
             psi.WorkingDirectory = OperatingSystem.IsWindows() ? files.ExeDir : files.DataDir;
             psi.UseShellExecute = false;
@@ -207,7 +219,9 @@ namespace DsxivDesktop
                 {
                     using (var p = Process.GetProcessById(pid))
                     {
-                        if (p.ProcessName.StartsWith("sunshine", StringComparison.OrdinalIgnoreCase))
+                        // a Flatpak's process is its sandbox (bwrap) or flatpak itself
+                        if (p.ProcessName.StartsWith("sunshine", StringComparison.OrdinalIgnoreCase)
+                            || (Paths.FlatpakId(files.Exe) != null && (p.ProcessName == "bwrap" || p.ProcessName == "flatpak")))
                         {
                             Log.I("sunshine: stopping one left from before (pid " + pid + ")");
                             p.Kill();
@@ -245,7 +259,7 @@ namespace DsxivDesktop
                 if (!Available)
                 {
                     Say(OperatingSystem.IsWindows() ? "not found (the sunshine folder is missing next to DSXIVDesktop.exe)"
-                        : "not installed: install Sunshine (see Settings), then restart DS-XIV Desktop");
+                        : "not found: install Sunshine, then click Search in Settings → Linux setup");
                     return;
                 }
                 StopLeftover();
