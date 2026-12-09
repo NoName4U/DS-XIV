@@ -1,9 +1,7 @@
 using System;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Net.Http;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -85,7 +83,7 @@ namespace DsxivDesktop
             menu.Items.Add("Close FFXIV", null, (s, e) => core.Game.Close());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit (stops streaming)", null, (s, e) => Quit());
-            tray = new NotifyIcon { Icon = MakeIcon(), Text = "DS-XIV Desktop", ContextMenuStrip = menu, Visible = true };
+            tray = new NotifyIcon { Icon = MakeIcon(SystemInformation.SmallIconSize), Text = "DS-XIV Desktop", ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += (s, e) => ShowForm();
             core.ShowRequested += () =>
             {
@@ -147,40 +145,14 @@ namespace DsxivDesktop
             ExitThread();
         }
 
-        /// <summary>The app's icon, drawn rather than shipped: a rounded dark square with "XIV".</summary>
-        public static Icon MakeIcon()
+        /// <summary>The DS-XIV icon (assets/dsxiv.ico, built into the exe) at a size: the window's, or the tray's small one.</summary>
+        public static Icon MakeIcon(Size? size = null)
         {
-            using (var bmp = new Bitmap(64, 64))
+            using (var st = typeof(TrayContext).Assembly.GetManifestResourceStream("DsxivDesktop.dsxiv.ico"))
             {
-                using (var g = Graphics.FromImage(bmp))
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-                    g.Clear(Color.Transparent);
-                    using (var path = new GraphicsPath())
-                    {
-                        int r = 14;
-                        path.AddArc(0, 0, r, r, 180, 90);
-                        path.AddArc(63 - r, 0, r, r, 270, 90);
-                        path.AddArc(63 - r, 63 - r, r, r, 0, 90);
-                        path.AddArc(0, 63 - r, r, r, 90, 90);
-                        path.CloseFigure();
-                        using (var b = new SolidBrush(Color.FromArgb(28, 40, 78))) g.FillPath(b, path);
-                    }
-                    using (var f = new Font("Segoe UI", 20f, FontStyle.Bold, GraphicsUnit.Pixel))
-                    using (var b = new SolidBrush(Color.FromArgb(235, 210, 140)))
-                    {
-                        var size = g.MeasureString("XIV", f);
-                        g.DrawString("XIV", f, b, (64 - size.Width) / 2, (64 - size.Height) / 2);
-                    }
-                }
-                IntPtr h = bmp.GetHicon();
-                try { return (Icon)Icon.FromHandle(h).Clone(); }
-                finally { DestroyIcon(h); }
+                if (st == null) return SystemIcons.Application;
+                return size.HasValue ? new Icon(st, size.Value) : new Icon(st);
             }
         }
-
-        [DllImport("user32.dll")]
-        static extern bool DestroyIcon(IntPtr handle);
     }
 }

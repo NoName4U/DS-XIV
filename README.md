@@ -1,4 +1,9 @@
-# DS-XIV
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/png/lockup-horizontal.png">
+    <img alt="DS XIV" src="assets/branding/png/lockup-horizontal-dark-text.png" width="420">
+  </picture>
+</p>
 
 Play **Final Fantasy XIV** on a dual-screen Android handheld (made with the **Retroid Pocket Duo** in mind): the game streams from your PC to one screen, and a companion with hotbars, map, chat, party and more fills the other. Two programs:
 
@@ -15,7 +20,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.6.1, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.6.2, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## Contents
 
@@ -157,6 +162,10 @@ gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 21 -ja
 ```
 
 Release APKs are signed with `android/app/dsxiv-test.keystore` (password `dsxivtest`). It's public on purpose: it only makes each new build install over the last one.
+
+## Logo
+
+The DS XIV logo (the two screens and the crystal cluster) and its files are in [assets/branding](assets/branding): app icons, SVGs, the wordmark and its colors.
 
 ## Credits and license
 

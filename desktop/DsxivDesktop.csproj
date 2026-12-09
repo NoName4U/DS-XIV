@@ -8,10 +8,12 @@
     <Nullable>disable</Nullable>
     <AssemblyName>DSXIVDesktop</AssemblyName>
     <RootNamespace>DsxivDesktop</RootNamespace>
-    <Version>0.6.1</Version>
+    <Version>0.6.2</Version>
     <Product>DS-XIV Desktop</Product>
     <Copyright>DS-XIV contributors, GPL-3.0</Copyright>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- the DS-XIV logo (from the logo kit in assets/branding) -->
+    <ApplicationIcon>assets\dsxiv.ico</ApplicationIcon>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -25,6 +27,9 @@
     <Reference Include="System.Security" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="assets\dsxiv.ico" LogicalName="DsxivDesktop.dsxiv.ico" />
   </ItemGroup>
   <ItemGroup>
     <!-- lets the project build anywhere (Linux CI included), not only where the 4.8 targeting pack is installed -->

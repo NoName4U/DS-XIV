@@ -2,6 +2,13 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.6.2] - 2026-12-09
+
+### New logo
+- **DS-XIV has its own icon:** the two screens with the crystal cluster. On the handheld it replaces Moonlight's icon, as a normal and a round icon, and themed icons on Android 13 and newer. It also replaces the Android TV banner and channel logo.
+- **DS-XIV Desktop** uses it for its program file, window and tray icon. The tray uses a version with thicker lines, so it stays clear at small sizes.
+- The GitHub page shows the logo, and the logo files are in `assets/branding`.
+
 ## [0.6.1] - 2026-12-08
 
 ### Fixed: smeared, broken video now and then with Play anywhere
