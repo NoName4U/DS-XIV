@@ -37,6 +37,8 @@ namespace DsxivDesktop
 
         static string P(string path) => path.Replace('\\', '/');
 
+        bool kdeAllowed;
+
         public void Write(int basePort, bool upnp, string display = null)
         {
             Directory.CreateDirectory(DataDir);
@@ -71,7 +73,10 @@ namespace DsxivDesktop
             // Linux, a Flatpak or AppImage Sunshine on a Wayland desktop: these can't use KMS, and on their own they'd settle on
             // X11 (XWayland), which shows a black screen. The desktop's screen sharing (the portal) works: it asks once.
             if (OperatingSystem.IsLinux() && !Paths.SunshineCanUseKms(Exe) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+            {
                 kv.Add(new("capture", "portal"));
+                if (!kdeAllowed) { kdeAllowed = true; Platform.AllowKdeRemoteDesktop(Paths.FlatpakId(Exe)); }
+            }
             // Linux: VA-API, the long-proven video encoder for AMD and Intel (what Steam Remote Play uses on the Steam Deck).
             // Newer Sunshine tries its Vulkan encoder first, which on the Steam Deck (RADV) streamed broken, blocky video
             // (reported 2026-12-09). Sunshine falls back to its own choice when VA-API doesn't work (NVIDIA, say).

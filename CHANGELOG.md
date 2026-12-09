@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.6] - 2026-12-09
+
+### DS-XIV Desktop on Linux
+- **Fixed: on a Steam Deck (KDE Plasma), only the first stream worked.** Each new stream asked again on the PC to share the screen. With nobody there to allow it, the handheld gave up, Sunshine hung and restarted ("Hang detected"), and the handheld then said it couldn't start FINAL FANTASY XIV. DS-XIV Desktop now gives Sunshine from Discover (Flatpak) KDE's permission to share the screen without asking each time, the same permission KDE's own settings can give.
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.8.5] - 2026-12-09
 
 ### DS-XIV Desktop

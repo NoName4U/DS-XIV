@@ -178,6 +178,21 @@ namespace DsxivDesktop
                  + "done; done";
         }
 
+        /// <summary>
+        /// KDE Plasma: lets a Flatpak app share the screen and take input without asking each time (KDE's "kde-authorized"
+        /// permission for remote desktop, the same one KDE's own settings set). Sunshine's screen capture on a Wayland
+        /// desktop goes through that request; the Steam Deck asked again for every stream, and a stream that started while
+        /// nobody was there to answer hung Sunshine ("Hang detected", reported 2026-12-09). Other desktops ignore it.
+        /// </summary>
+        public static void AllowKdeRemoteDesktop(string flatpakAppId)
+        {
+            if (!OperatingSystem.IsLinux() || string.IsNullOrEmpty(flatpakAppId)) return;
+            var desktop = (Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP") ?? "") + ":" + (Environment.GetEnvironmentVariable("XDG_SESSION_DESKTOP") ?? "");
+            if (desktop.IndexOf("KDE", StringComparison.OrdinalIgnoreCase) < 0) return;
+            int code = Run("flatpak", out _, "permission-set", "kde-authorized", "remote-desktop", flatpakAppId, "yes");
+            Log.I("sunshine: screen sharing without asking each time (KDE) " + (code == 0 ? "allowed" : "not set (" + code + ")"));
+        }
+
         static int Run(string file, out string output, params string[] args)
         {
             output = "";
