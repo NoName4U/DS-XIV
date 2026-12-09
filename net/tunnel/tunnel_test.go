@@ -41,7 +41,7 @@ func TestUDPBothHops(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pcSide.Close()
-	go relayUDPToLocal(pcSide, nil, server.LocalAddr().(*net.UDPAddr), func(s string) { t.Log(s) })
+	go relayUDPToLocal(pcSide, nil, server.LocalAddr().(*net.UDPAddr), nil, nil, func(s string) { t.Log(s) })
 
 	// handheld side: 127.0.0.1 port relays to the PC side
 	local, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
@@ -79,7 +79,7 @@ func TestUDPLargePacket(t *testing.T) {
 	defer server.Close()
 	pcSide, _ := net.ListenPacket("udp", "127.0.0.1:0")
 	defer pcSide.Close()
-	go relayUDPToLocal(pcSide, nil, server.LocalAddr().(*net.UDPAddr), func(s string) { t.Log(s) })
+	go relayUDPToLocal(pcSide, nil, server.LocalAddr().(*net.UDPAddr), nil, nil, func(s string) { t.Log(s) })
 	client, _ := net.Dial("udp", pcSide.LocalAddr().String())
 	defer client.Close()
 	msg := bytes.Repeat([]byte{7}, 1400)

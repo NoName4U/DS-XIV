@@ -94,6 +94,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         OnGenericMotionListener, OnTouchListener, NvConnectionListener, EvdevListener,
         OnSystemUiVisibilityChangeListener, GameGestures, StreamView.InputCallbacks,
         PerfOverlayListener, UsbDriverService.UsbDriverStateListener, View.OnKeyListener {
+    /** DS-XIV: the most the stream asks for (kbps) when "Play anywhere" goes through a Tailscale relay */
+    private static final int RELAY_MAX_BITRATE = 8000;
+
     private int lastButtonState = 0;
 
     // Only 2 touches are supported
@@ -808,6 +811,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     LimeLog.info("Adjusting FPS target for screen to " + chosenFrameRate);
                 }
             }
+        }
+
+        // DS-XIV: through a Tailscale relay (no direct path, e.g. Wi-Fi that keeps devices apart) the stream has much
+        // less room; a lower bitrate keeps the picture clean instead of breaking up
+        if (com.limelight.dsxiv.Anywhere.LOCAL.equals(host) && prefConfig.bitrate > RELAY_MAX_BITRATE
+                && com.limelight.dsxiv.Anywhere.pcRelayed(this)) {
+            LimeLog.info("Play anywhere goes through a relay: bitrate " + prefConfig.bitrate + " -> " + RELAY_MAX_BITRATE + " kbps");
+            prefConfig.bitrate = RELAY_MAX_BITRATE;
+            Toast.makeText(this, "Play anywhere is going through a Tailscale relay, so the picture quality is lowered "
+                    + "to keep the video smooth.", Toast.LENGTH_LONG).show();
         }
 
         StreamConfiguration config = new StreamConfiguration.Builder()

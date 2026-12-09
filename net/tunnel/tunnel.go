@@ -24,6 +24,7 @@ import (
 
 	"tailscale.com/ipn"
 	"tailscale.com/tsnet"
+	"tailscale.com/util/clientmetric"
 )
 
 // Status is what the apps show: whether the node is signed in and connected, and the other devices it sees.
@@ -62,6 +63,9 @@ type Node struct {
 	// ExposeFrom is the local address Expose's connections come from, so the PC's services can tell a tailnet
 	// device from a program on the PC itself (DS-XIV Desktop uses 127.0.0.2). Nil: any.
 	ExposeFrom net.IP
+
+	// relayed holds the tailnet addresses (string) of devices reached through a Tailscale relay, as last seen by Status
+	relayed sync.Map
 
 	mu       sync.Mutex
 	started  bool
@@ -149,6 +153,13 @@ func (n *Node) Status(ctx context.Context) Status {
 			}
 		}
 		out.Peers = append(out.Peers, peer)
+		if peer.IP != "" {
+			if peer.Direct {
+				n.relayed.Delete(peer.IP)
+			} else {
+				n.relayed.Store(peer.IP, true)
+			}
+		}
 	}
 	sort.Slice(out.Peers, func(i, j int) bool { return out.Peers[i].Name < out.Peers[j].Name })
 	return out
@@ -230,9 +241,26 @@ func (n *Node) Expose(ctx context.Context, tcp, udp []int) error {
 		if n.ExposeFrom != nil {
 			from = &net.UDPAddr{IP: n.ExposeFrom}
 		}
-		go relayUDPToLocal(pc, from, target, n.logf)
+		go relayUDPToLocal(pc, from, target, n.isRelayed, nil, n.logf)
 	}
 	return nil
+}
+
+// isRelayed: traffic to this tailnet address goes through a Tailscale relay (as of the last Status).
+func (n *Node) isRelayed(a net.Addr) bool {
+	var ip string
+	switch v := a.(type) {
+	case *net.UDPAddr:
+		ip = v.IP.String()
+	default:
+		h, _, err := net.SplitHostPort(a.String())
+		if err != nil {
+			return false
+		}
+		ip = h
+	}
+	_, ok := n.relayed.Load(ip)
+	return ok
 }
 
 // ---- the handheld side ----
@@ -367,12 +395,91 @@ func bigBuffers(c *net.UDPConn) {
 	c.SetWriteBuffer(8 << 20)
 }
 
+// Through a relay, at most relayBurst packets go out back to back (under Tailscale's queue of 32). The average rate
+// adapts: it starts at relayStartRate packets a second, drops when Tailscale reports that it dropped packets on
+// their way to the relay, and creeps back up while it doesn't.
+const (
+	relayBurst     = 20
+	relayStartRate = 2800 // about 30 Mbit/s of stream packets
+	relayMinRate   = 250
+	relayMaxRate   = 8000
+)
+
+// pacer is a token bucket whose rate adapts to drops (a counter that goes up when packets are lost).
+type pacer struct {
+	drops     func() int64
+	rate      float64
+	tokens    float64
+	last      time.Time
+	checkedAt time.Time
+	lastDrops int64
+	cutAt     time.Time
+}
+
+func newPacer(drops func() int64) *pacer {
+	return &pacer{drops: drops, rate: relayStartRate}
+}
+
+func (p *pacer) wait() {
+	now := time.Now()
+	if p.last.IsZero() {
+		p.tokens = relayBurst
+		p.checkedAt = now
+		if p.drops != nil {
+			p.lastDrops = p.drops()
+		}
+	} else {
+		p.tokens = min(relayBurst, p.tokens+now.Sub(p.last).Seconds()*p.rate)
+	}
+	p.last = now
+	if p.drops != nil && now.Sub(p.checkedAt) >= 25*time.Millisecond {
+		p.checkedAt = now
+		d := p.drops()
+		if d > p.lastDrops {
+			if now.Sub(p.cutAt) > 100*time.Millisecond { // one cut per round of drops
+				p.rate = max(relayMinRate, p.rate*0.6)
+				p.cutAt = now
+			}
+		} else if now.Sub(p.cutAt) > 3*time.Second {
+			p.rate = min(relayMaxRate, p.rate*1.01) // about +10% a second while sending
+		}
+		p.lastDrops = d
+	}
+	if p.tokens < 1 {
+		time.Sleep(time.Duration((1 - p.tokens) / p.rate * float64(time.Second)))
+		after := time.Now()
+		p.tokens = min(relayBurst, p.tokens+after.Sub(now).Seconds()*p.rate)
+		p.last = after
+	}
+	p.tokens--
+}
+
+// tailscaleRelayDrops counts the packets Tailscale dropped on their way to a relay (its queue was full).
+func tailscaleRelayDrops() int64 {
+	var n int64
+	for _, m := range clientmetric.Metrics() {
+		switch m.Name() {
+		case "magicsock_send_derp_dropped", "magicsock_send_derp_error_queue":
+			n += m.Value()
+		}
+	}
+	return n
+}
+
 // udpIdle closes a UDP flow nobody used for this long.
 const udpIdle = 2 * time.Minute
 
 // relayUDPToLocal (PC side): packets arriving on the tailnet go to target from one local socket per sender,
 // and that socket's replies go back to the sender, so the stream server sees each sender as its own client.
-func relayUDPToLocal(pc net.PacketConn, local, target *net.UDPAddr, logf func(string)) {
+//
+// relayed (may be nil) says whether a sender is reached through a Tailscale relay. Tailscale queues only 32 packets
+// on their way to a relay and drops the oldest beyond that, so a keyframe sent as one burst of hundreds of packets
+// lost most of itself (scrambled video). Packets to a relayed sender are paced instead (see pacer).
+// drops counts packets lost on the way to a relay (nil: Tailscale's own count).
+func relayUDPToLocal(pc net.PacketConn, local, target *net.UDPAddr, relayed func(net.Addr) bool, drops func() int64, logf func(string)) {
+	if drops == nil {
+		drops = tailscaleRelayDrops
+	}
 	var mu sync.Mutex
 	flows := map[string]*net.UDPConn{}
 	buf := make([]byte, 65535)
@@ -399,10 +506,23 @@ func relayUDPToLocal(pc net.PacketConn, local, target *net.UDPAddr, logf func(st
 			bigBuffers(f)
 			flows[key] = f
 			go func(f *net.UDPConn, from net.Addr, key string) {
+				pace := newPacer(drops)
+				var checked time.Time
+				slow := false
 				pump(func(b []byte) (int, error) {
 					f.SetReadDeadline(time.Now().Add(udpIdle))
 					return f.Read(b)
-				}, func(b []byte) { pc.WriteTo(b, from) })
+				}, func(b []byte) {
+					if relayed != nil {
+						if now := time.Now(); now.Sub(checked) > time.Second {
+							checked, slow = now, relayed(from)
+						}
+						if slow {
+							pace.wait()
+						}
+					}
+					pc.WriteTo(b, from)
+				})
 				mu.Lock()
 				if flows[key] == f {
 					delete(flows, key)

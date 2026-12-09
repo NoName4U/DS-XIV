@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.1] - 2026-12-09
+
+### Play anywhere
+- **Fixed: scrambled, colorful blocks instead of the game when Play anywhere goes through a Tailscale relay.** When the handheld and the PC can't reach each other directly (hotel or work Wi-Fi that keeps devices apart, some mobile networks), Tailscale passes the stream through one of its relay servers. On the way there it holds only 32 packets at a time and drops the rest, and each full frame of video is hundreds of packets sent at once. DS-XIV Desktop now sends those packets at a pace the relay keeps up with, and adjusts the pace when Tailscale reports drops. In a test with a slow relay, a full frame went from losing about 9 in 10 packets to arriving nearly whole.
+- **The handheld lowers the stream's bitrate through a relay** (to 8 Mbps, if yours is higher) and says so when the stream starts. A relay has much less room than a direct connection. Direct connections and home Wi-Fi are unchanged.
+
+**Update both apps:** the fix for the picture is in DS-XIV Desktop.
+
 ## [0.8.0] - 2026-12-09
 
 ### On the handheld

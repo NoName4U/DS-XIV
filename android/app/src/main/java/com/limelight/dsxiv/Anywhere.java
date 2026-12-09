@@ -207,6 +207,15 @@ public final class Anywhere {
         }
     }
 
+    /** The tunnel reaches the PC only through a Tailscale relay (no direct path between the devices). */
+    public static boolean pcRelayed(Context c) {
+        if (!ready(c)) {
+            return false;
+        }
+        JSONObject pc = findPc(c, status());
+        return pc != null && pc.optBoolean("online", true) && !pc.optBoolean("direct", true);
+    }
+
     public static void signOut(Context c) {
         try {
             if (started) {
