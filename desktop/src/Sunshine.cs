@@ -212,10 +212,81 @@ namespace DsxivDesktop
 
         string PidFile => Path.Combine(files.DataDir, "sunshine.pid");
 
+        /// <summary>
+        /// Linux, a Flatpak Sunshine: ends our Sunshine's sandboxes. Killing "flatpak run" doesn't end the Sunshine inside
+        /// it, which then keeps the ports and every later start fails ("Couldn't bind RTSP server ... Address already in
+        /// use"). Only instances started with our config are ended, so a Sunshine the player runs themselves is left alone.
+        /// </summary>
+        public static void KillFlatpakSunshines(SunshineFiles files)
+        {
+            var id = Paths.FlatpakId(files?.Exe);
+            var flatpak = id == null ? null : Platform.FindOnPath("flatpak");
+            if (flatpak == null) return;
+            try
+            {
+                var psi = new ProcessStartInfo(flatpak) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var a in new[] { "ps", "--columns=instance,application,pid,child-pid" }) psi.ArgumentList.Add(a);
+                string list;
+                using (var p = Process.Start(psi))
+                {
+                    list = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(5000);
+                }
+                foreach (var line in list.Split('\n'))
+                {
+                    var c = line.Split(new[] { '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (c.Length < 2 || c[1] != id) continue;
+                    bool ours = false;
+                    foreach (var pid in c.Skip(2))
+                    {
+                        try
+                        {
+                            var cmd = File.ReadAllText("/proc/" + pid + "/cmdline").Replace('\0', ' ');
+                            if (cmd.Contains(files.Conf)) ours = true;
+                        }
+                        catch (Exception) { }
+                    }
+                    // the sandbox's own processes aren't always readable: then look inside it for our config
+                    if (!ours) ours = InstanceUsesConf(c[0], files.Conf);
+                    if (!ours) continue;
+                    Log.I("sunshine: ending its Flatpak instance " + c[0]);
+                    var kill = new ProcessStartInfo(flatpak) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                    kill.ArgumentList.Add("kill");
+                    kill.ArgumentList.Add(c[0]);
+                    using (var k = Process.Start(kill)) k.WaitForExit(5000);
+                }
+            }
+            catch (Exception e) { Log.W("sunshine: flatpak ps/kill: " + e.Message); }
+        }
+
+        /// <summary>true if any process in this Flatpak instance has our config on its command line</summary>
+        static bool InstanceUsesConf(string instance, string conf)
+        {
+            try
+            {
+                foreach (var dir in Directory.GetDirectories("/proc"))
+                {
+                    var pid = Path.GetFileName(dir);
+                    if (!pid.All(char.IsDigit)) continue;
+                    try
+                    {
+                        var cmd = File.ReadAllText(Path.Combine(dir, "cmdline")).Replace('\0', ' ');
+                        if (!cmd.Contains(conf)) continue;
+                        var info = Path.Combine(dir, "root/.flatpak-info");
+                        if (File.Exists(info) && File.ReadAllText(info).Contains("instance-id=" + instance)) return true;
+                    }
+                    catch (Exception) { }
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
         /// <summary>Linux: a Sunshine left from an earlier DS-XIV Desktop that didn't stop it (it holds the ports)</summary>
         void StopLeftover()
         {
             if (OperatingSystem.IsWindows()) return;
+            KillFlatpakSunshines(files);
             try
             {
                 if (!File.Exists(PidFile)) return;
@@ -301,6 +372,7 @@ namespace DsxivDesktop
                 crashes++;
                 int delay = crashes == 1 ? 2 : Math.Min(60, 2 << Math.Min(crashes, 5));
                 Say("stopped unexpectedly (code " + code + "), restarting in " + delay + " s");
+                if (Paths.FlatpakId(files.Exe) != null) System.Threading.Tasks.Task.Run(() => KillFlatpakSunshines(files));
                 restartTimer?.Dispose();
                 restartTimer = new Timer(_ => { if (wanted) Start(); }, null, delay * 1000, Timeout.Infinite);
             }
@@ -330,6 +402,7 @@ namespace DsxivDesktop
                 }
             }
             catch (Exception) { }
+            KillFlatpakSunshines(files);
             Say("stopped");
         }
 

@@ -183,7 +183,7 @@ public class DesktopPairActivity extends Activity {
                             ((RadioButton) foundGroup.getChildAt(0)).setChecked(true);
                         }
                         searchStatus.setText(found.isEmpty()
-                                ? "Didn't find it. Check DS-XIV Desktop is running and the handheld is on the same Wi-Fi, or type the address below."
+                                ? "Didn't find it. Check DS-XIV Desktop is running and this device is on the same Wi-Fi (not a guest network), or type the address DS-XIV Desktop shows below. Pair tells you more if it can't reach it."
                                 : "Found:");
                     }
                 });

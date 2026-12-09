@@ -71,6 +71,8 @@ namespace DsxivDesktop
 
         void StartSunshine()
         {
+            // a Flatpak Sunshine left running would hold the ports and push ours to other ones
+            SunshineHost.KillFlatpakSunshines(Files);
             SunshinePort = PortPlanner.Pick(Settings.SunshinePort);
             bool save = false;
             if (SunshinePort != Settings.SunshinePort) { Settings.SunshinePort = SunshinePort; save = true; }

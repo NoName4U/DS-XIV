@@ -2,6 +2,17 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.7.8] - 2026-12-09
+
+### DS-XIV Desktop on Linux
+- **Fixed: Sunshine from Discover (Flatpak) kept stopping and starting.** Stopping or restarting it left the real Sunshine running in the background, holding its ports, so the next start failed ("stopped unexpectedly (code 0)"). Its ports could also change, which confuses pairing. DS-XIV Desktop now ends its own Sunshine properly, and cleans up one left over from before when it starts. A Sunshine you run yourself is left alone.
+
+### On the handheld
+- **Pairing says why it can't reach the PC:** the PC answered but DS-XIV Desktop didn't; the PC can't be reached at all (not the same Wi-Fi, a guest network, a router that keeps Wi-Fi devices apart, or a firewall); or the address isn't one.
+
+### Builds
+- Releases build once instead of twice, and reuse the Play anywhere library when it hasn't changed, so they're out sooner.
+
 ## [0.7.7] - 2026-12-09
 
 ### DS-XIV Desktop on Linux

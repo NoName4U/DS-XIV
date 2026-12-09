@@ -320,8 +320,18 @@ public final class DesktopLink {
                 throw new LinkException(err.isEmpty() ? "DS-XIV Desktop answered " + status + "." : err);
             }
             return o;
+        } catch (java.net.ConnectException e) {
+            // the PC answered, but nothing listens on DS-XIV's port (or a firewall turned it away)
+            throw new LinkException("The PC at " + host + " answered, but DS-XIV Desktop didn't. Check it's running there "
+                    + "(its Home page should say the link is listening on port " + BRIDGE_PORT + "), and that the address is right.");
+        } catch (java.net.SocketTimeoutException | java.net.NoRouteToHostException e) {
+            throw new LinkException("This device can't reach " + host + " at all. Check both are on the same Wi-Fi network "
+                    + "(not a guest network). Some routers keep Wi-Fi devices from seeing each other (\"AP isolation\" or "
+                    + "\"client isolation\" in the router's settings). A firewall on the PC can also block port " + BRIDGE_PORT + ".");
+        } catch (java.net.UnknownHostException e) {
+            throw new LinkException("\"" + host + "\" isn't an address. Type the numbers DS-XIV Desktop shows, like 192.168.1.20.");
         } catch (IOException e) {
-            throw new LinkException("Couldn't reach DS-XIV Desktop at " + host + ". Is it running on the PC?");
+            throw new LinkException("Couldn't reach DS-XIV Desktop at " + host + " (" + e.getClass().getSimpleName() + "). Is it running on the PC?");
         } finally {
             if (conn != null) {
                 conn.disconnect();
