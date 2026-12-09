@@ -207,6 +207,10 @@ namespace DsxivDesktop
         public static string FlatpakId(string exe) =>
             exe != null && exe.StartsWith(Settings.FlatpakPrefix, StringComparison.Ordinal) ? exe.Substring(Settings.FlatpakPrefix.Length) : null;
 
+        /// <summary>false for a Flatpak or an AppImage: they can't be given the permission KMS screen capture needs</summary>
+        public static bool SunshineCanUseKms(string exe) =>
+            exe != null && FlatpakId(exe) == null && !exe.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>how to show a Sunshine to the player</summary>
         public static string SunshineLabel(string exe)
         {

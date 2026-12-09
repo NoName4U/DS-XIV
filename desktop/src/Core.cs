@@ -179,24 +179,65 @@ namespace DsxivDesktop
         public static Task<string> FixController() => Platform.RunAsAdmin(Platform.ControllerFixScript);
 
         /// <summary>
-        /// Linux: a reason the stream server can't capture the screen, from its log, or null. KMS capture (KDE and GNOME on
-        /// Wayland, the Steam Deck) needs the CAP_SYS_ADMIN capability on Sunshine's program, which its packages usually set.
+        /// Linux: a reason the stream server can't capture the screen, from its log, or null. Sunshine tries several ways and
+        /// logs the ones that fail (KMS without its permission, say) before settling on one that works, so only its final word
+        /// counts: "Screencasting with ..." is fine; "Unable to initialize capture method" (or no display) is a problem.
         /// </summary>
         public string CaptureProblem()
         {
             if (OperatingSystem.IsWindows() || Files?.Exe == null) return null;
+            string log;
             try
             {
                 if (!File.Exists(Files.LogFile)) return null;
-                string log;
                 using (var fs = new FileStream(Files.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 using (var r = new StreamReader(fs)) log = r.ReadToEnd();
-                if (log.Contains("CAP_SYS_ADMIN") || log.Contains("Unable to initialize capture method")
-                    || log.Contains("Couldn't find any working display") || log.Contains("Failed to gain"))
-                    return "The stream server can't capture the screen: it needs permission to (Linux's CAP_SYS_ADMIN).";
             }
-            catch (Exception) { }
-            return null;
+            catch (Exception) { return null; }
+            int ok = log.LastIndexOf("Screencasting with", StringComparison.Ordinal);
+            int bad = Math.Max(log.LastIndexOf("Unable to initialize capture method", StringComparison.Ordinal),
+                      Math.Max(log.LastIndexOf("Unable to find display or encoder", StringComparison.Ordinal),
+                               log.LastIndexOf("No display devices are active", StringComparison.Ordinal)));
+            int waiting = log.LastIndexOf("Portal capture is awaiting user permission", StringComparison.Ordinal);
+            if (waiting > ok && waiting >= bad)
+                return "Allow screen sharing in the window your desktop opened (pick the screen FFXIV is on).";
+            if (bad < 0 || ok > bad) return null;
+            if (log.Contains("Neither WAYLAND_DISPLAY nor DISPLAY"))
+                return "The stream server can't see the desktop. Quit DS-XIV Desktop and start it again from the app menu.";
+            if (CaptureFixable)
+                return "The stream server can't capture the screen: it needs permission to (Linux's CAP_SYS_ADMIN).";
+            return "The stream server can't capture the screen. Make sure you're on the desktop (on the Steam Deck, Desktop Mode), then click Try again.";
+        }
+
+        /// <summary>true if Fix can give Sunshine the capture permission (an installed program, not a Flatpak or AppImage)</summary>
+        public bool CaptureFixable => Paths.SunshineCanUseKms(Files?.Exe);
+
+        /// <summary>Linux: restarts the stream server with a fresh log (after the player allowed screen sharing, say)</summary>
+        public void RestartSunshine()
+        {
+            Sunshine.Stop();
+            try { File.Delete(Files.LogFile); } catch (Exception) { }
+            Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
+            Sunshine.MarkHealthy();
+            Sunshine.Start();
+            Raise();
+        }
+
+        /// <summary>Linux: downloads and installs Sunshine (see SunshineInstall), then runs it. Returns an error or null.</summary>
+        public async Task<string> InstallSunshine(IProgress<string> say)
+        {
+            try
+            {
+                var exe = await SunshineInstall.Run(say).ConfigureAwait(false);
+                say.Report("Starting Sunshine...");
+                await Task.Run(() => UseSunshine(exe)).ConfigureAwait(false);
+                return null;
+            }
+            catch (Exception e)
+            {
+                Log.W("sunshine install: " + e);
+                return e.Message;
+            }
         }
 
         /// <summary>Linux: runs another Sunshine (one found or picked in Settings) from now on, without restarting the app.</summary>
@@ -207,6 +248,7 @@ namespace DsxivDesktop
             Log.I("stream server: " + (exe == null ? "none" : Paths.SunshineLabel(exe)));
             Sunshine.Stop();
             Files.Exe = exe;
+            Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
             if (Sunshine.Available)
             {
                 try { File.Delete(Files.LogFile); } catch (Exception) { }
@@ -223,11 +265,11 @@ namespace DsxivDesktop
         {
             var exe = Files?.Exe;
             if (exe == null) return "Sunshine isn't installed.";
-            if (Paths.FlatpakId(exe) != null)
-                return "Sunshine from Discover or another app store (a Flatpak) can't be given this permission. "
-                     + "On a desktop that uses X11 (the Steam Deck's Desktop Mode does) it captures the screen without it. "
-                     + "Otherwise install Sunshine from your distribution or its AppImage (github.com/LizardByte/Sunshine/releases), "
-                     + "then use Search in Linux setup.";
+            if (!CaptureFixable)
+            {
+                await Task.Run(RestartSunshine).ConfigureAwait(false);
+                return null;
+            }
             string real;
             try { real = new FileInfo(exe).ResolveLinkTarget(true)?.FullName ?? exe; } catch (Exception) { real = exe; }
             var err = await Platform.RunAsAdmin("setcap cap_sys_admin+p '" + real.Replace("'", "'\\''") + "'").ConfigureAwait(false);

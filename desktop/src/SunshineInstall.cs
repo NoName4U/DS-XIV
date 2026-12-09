@@ -1,0 +1,128 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace DsxivDesktop
+{
+    /// <summary>
+    /// Linux: installs Sunshine for the player, so there's nothing to look up. With Flatpak (the Steam Deck, Fedora, Mint and
+    /// most desktops), Flathub's Sunshine, the one Discover and GNOME Software install: for the whole PC, or for this user if
+    /// that isn't allowed. Without Flatpak, Sunshine's AppImage from its GitHub releases, kept in DS-XIV's data folder.
+    /// </summary>
+    public static class SunshineInstall
+    {
+        const string FlatpakId = "dev.lizardbyte.app.Sunshine";
+        const string FlathubRepo = "https://dl.flathub.org/repo/flathub.flatpakrepo";
+        const string ReleasesApi = "https://api.github.com/repos/LizardByte/Sunshine/releases/latest";
+
+        /// <summary>Installs Sunshine and returns its path for SunshineFiles.Exe ("flatpak:..." or the AppImage). Throws with a
+        /// message for the player if it can't.</summary>
+        public static async Task<string> Run(IProgress<string> say)
+        {
+            var flatpak = Platform.FindOnPath("flatpak");
+            if (flatpak != null)
+            {
+                var exe = Settings.FlatpakPrefix + FlatpakId;
+                say.Report("Downloading Sunshine from Flathub (the first time this can take several minutes)...");
+                var err = await Flatpak(flatpak, "install", "--system", "-y", "--noninteractive", "flathub", FlatpakId).ConfigureAwait(false);
+                if (Paths.SunshineExists(exe)) return exe;
+                Log.W("flatpak install --system: " + err);
+                say.Report("Downloading Sunshine from Flathub, for your user...");
+                await Flatpak(flatpak, "remote-add", "--user", "--if-not-exists", "flathub", FlathubRepo).ConfigureAwait(false);
+                err = await Flatpak(flatpak, "install", "--user", "-y", "--noninteractive", "flathub", FlatpakId).ConfigureAwait(false);
+                if (Paths.SunshineExists(exe)) return exe;
+                Log.W("flatpak install --user: " + err);
+                say.Report("Flathub didn't work; downloading Sunshine's AppImage instead...");
+            }
+            return await AppImage(say).ConfigureAwait(false);
+        }
+
+        static async Task<string> Flatpak(string flatpak, params string[] args)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(flatpak) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var a in args) psi.ArgumentList.Add(a);
+                using (var p = Process.Start(psi))
+                {
+                    var outTask = p.StandardOutput.ReadToEndAsync();
+                    var errTask = p.StandardError.ReadToEndAsync();
+                    var done = p.WaitForExitAsync();
+                    if (await Task.WhenAny(done, Task.Delay(TimeSpan.FromMinutes(30))).ConfigureAwait(false) != done)
+                    {
+                        try { p.Kill(true); } catch (Exception) { }
+                        return "timed out";
+                    }
+                    await outTask.ConfigureAwait(false);
+                    var err = (await errTask.ConfigureAwait(false)).Trim();
+                    return p.ExitCode == 0 ? null : (err.Length > 0 ? err : "exit code " + p.ExitCode);
+                }
+            }
+            catch (Exception e) { return e.Message; }
+        }
+
+        /// <summary>the newest Sunshine AppImage, saved as Sunshine.AppImage in DS-XIV's data folder</summary>
+        static async Task<string> AppImage(IProgress<string> say)
+        {
+            string url, sha = null, name;
+            long size;
+            using (var http = Updater.NewClient(TimeSpan.FromSeconds(30)))
+            {
+                using var doc = JsonDocument.Parse(await http.GetStringAsync(ReleasesApi).ConfigureAwait(false));
+                var asset = doc.RootElement.GetProperty("assets").EnumerateArray()
+                    .Where(a => a.GetProperty("name").GetString().EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(a => a.GetProperty("name").GetString().Contains("x86_64", StringComparison.OrdinalIgnoreCase)
+                                         || a.GetProperty("name").GetString().Contains("amd64", StringComparison.OrdinalIgnoreCase))
+                    .Cast<JsonElement?>().FirstOrDefault()
+                    ?? throw new Exception("Sunshine's latest release has no AppImage.");
+                var a = asset;
+                name = a.GetProperty("name").GetString();
+                url = a.GetProperty("browser_download_url").GetString();
+                size = a.GetProperty("size").GetInt64();
+                if (a.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String && d.GetString().StartsWith("sha256:"))
+                    sha = d.GetString().Substring(7).ToLowerInvariant();
+            }
+            Log.I("sunshine: downloading " + name);
+            var dir = Path.Combine(Paths.DataDir, "sunshine-app");
+            Directory.CreateDirectory(dir);
+            var target = Path.Combine(dir, "Sunshine.AppImage");
+            var part = target + ".part";
+            using (var http = Updater.NewClient(TimeSpan.FromMinutes(20)))
+            using (var r = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+            {
+                r.EnsureSuccessStatusCode();
+                long total = r.Content.Headers.ContentLength ?? size;
+                using (var src = await r.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                using (var dst = File.Create(part))
+                {
+                    var buf = new byte[81920];
+                    long done = 0;
+                    int n, last = -1;
+                    while ((n = await src.ReadAsync(buf, 0, buf.Length).ConfigureAwait(false)) > 0)
+                    {
+                        await dst.WriteAsync(buf, 0, n).ConfigureAwait(false);
+                        done += n;
+                        int pct = total > 0 ? (int)(done * 100 / total) : -1;
+                        if (pct != last && pct % 5 == 0) { last = pct; say.Report("Downloading Sunshine... " + pct + "%"); }
+                    }
+                }
+            }
+            if (size > 0 && new FileInfo(part).Length != size) throw new Exception("The download is incomplete. Try again.");
+            if (sha != null)
+            {
+                string got;
+                using (var s = File.OpenRead(part))
+                using (var h = System.Security.Cryptography.SHA256.Create())
+                    got = Convert.ToHexString(h.ComputeHash(s)).ToLowerInvariant();
+                if (got != sha) throw new Exception("The download doesn't match Sunshine's release (checksum differs). Try again.");
+            }
+            File.Move(part, target, true);
+            Paths.MakeRunnable(target);
+            return target;
+        }
+    }
+}

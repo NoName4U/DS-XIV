@@ -49,7 +49,7 @@ namespace DsxivDesktop
             return name.StartsWith("DS-XIV-Desktop-Linux-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase);
         }
 
-        static HttpClient NewClient(TimeSpan timeout)
+        internal static HttpClient NewClient(TimeSpan timeout)
         {
             var http = new HttpClient { Timeout = timeout };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("DS-XIV-Desktop/" + Core.Version);

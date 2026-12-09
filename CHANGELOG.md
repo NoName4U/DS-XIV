@@ -2,6 +2,17 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.7.7] - 2026-12-09
+
+### DS-XIV Desktop on Linux
+- **Install Sunshine now installs it for you.** One click downloads Sunshine and starts it, with nothing to look up: from Flathub (the same Sunshine Discover installs), or Sunshine's AppImage if the PC has no Flatpak.
+- **Fixed: "can't capture the screen" when the screen capture worked.** Sunshine tries a few ways to capture the screen and notes the ones that fail before it settles on one that works. DS-XIV Desktop read those notes as a failure. Now it only reports a problem when Sunshine really has none that works.
+- **Sunshine from Discover (Flatpak) or an AppImage on a Wayland desktop now uses the desktop's screen sharing.** The first time, the desktop asks which screen to share. Before, it could stream a black screen.
+- **The Screen capture line's button now says Try again** for a Flatpak or AppImage Sunshine. It restarts Sunshine instead of explaining why there's no fix.
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.7.6] - 2026-12-09
 
 ### DS-XIV Desktop on Linux

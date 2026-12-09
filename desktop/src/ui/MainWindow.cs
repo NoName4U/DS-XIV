@@ -484,7 +484,8 @@ namespace DsxivDesktop.Ui
         List<string> screenIds = new List<string>();
         string screenKey;
         StatusLine lxSunshine, lxPad, lxCapture;
-        Button lxPadFix, lxCaptureFix;
+        Button lxPadFix, lxCaptureFix, lxInstall;
+        string installing; // the Sunshine install's progress, while it runs
 
         static Control SettingRow(string title, string detail, Control control)
         {
@@ -536,7 +537,8 @@ namespace DsxivDesktop.Ui
             if (Platform.IsLinux)
             {
                 lxSunshine = new StatusLine("Stream server (Sunshine)");
-                lxSunshine.Actions.Children.Add(B("Install Sunshine", () => Platform.Open("https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2getting__started.html")));
+                lxInstall = B("Install Sunshine", InstallSunshine, "primary");
+                lxSunshine.Actions.Children.Add(lxInstall);
                 lxSunshine.Actions.Children.Add(B("Search", SearchSunshine));
                 lxSunshine.Actions.Children.Add(B("Choose...", ChooseSunshine));
                 lxPad = new StatusLine("Virtual controller");
@@ -621,6 +623,22 @@ namespace DsxivDesktop.Ui
                 + (found.Count > 1 ? "\n\nAlso found: " + string.Join(", ", found.Skip(1).Select(Paths.SunshineLabel)) + ". Use Choose... for one of those." : ""));
         }
 
+        /// <summary>downloads and installs Sunshine (Flathub, else its AppImage) and starts it: no steps for the player</summary>
+        async void InstallSunshine()
+        {
+            if (installing != null) return;
+            installing = "Installing Sunshine...";
+            lxInstall.IsEnabled = false;
+            RefreshSettings();
+            var progress = new Progress<string>(t => { installing = t; RefreshSettings(); });
+            var err = await core.InstallSunshine(progress);
+            installing = null;
+            lxInstall.IsEnabled = true;
+            RefreshSettings();
+            if (err != null)
+                await Dialogs.Alert(this, "Sunshine couldn't be installed", err + "\n\nCheck the internet connection and try again.");
+        }
+
         async void FixCapture()
         {
             lxCaptureFix.IsEnabled = false;
@@ -696,14 +714,17 @@ namespace DsxivDesktop.Ui
             if (!Platform.IsLinux) return;
             var sun = core.Sunshine;
             bool have = sun != null && sun.Available;
-            lxSunshine.Set(have ? (sun.Running ? "good" : "warn") : "bad",
-                have ? Paths.SunshineLabel(core.Files.Exe) + " · " + sun.Status : "Not found. Install Sunshine (from your distribution, Discover or its website), then click Search.");
+            lxInstall.IsVisible = !have || installing != null;
+            if (installing != null) lxSunshine.Set("warn", installing);
+            else lxSunshine.Set(have ? (sun.Running ? "good" : "warn") : "bad",
+                have ? Paths.SunshineLabel(core.Files.Exe) + " · " + sun.Status : "Not installed. Click Install Sunshine: DS-XIV Desktop downloads and sets it up.");
             var p = Core.PadDriver;
             lxPad.Set(p == "ok" ? "good" : "bad", p == "ok" ? "Allowed (/dev/uinput)." : "Not allowed yet: the handheld's controller won't work in game.");
             lxPadFix.IsVisible = p != "ok";
             var cap = core.CaptureProblem();
             lxCapture.Set(cap == null ? (have && sun.Running ? "good" : "off") : "bad", cap ?? (have ? "No problem reported." : "-"));
             lxCaptureFix.IsVisible = cap != null;
+            lxCaptureFix.Content = core.CaptureFixable ? "Fix" : "Try again";
         }
 
         // ---------------------------------------------------------------- updates

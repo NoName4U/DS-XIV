@@ -65,6 +65,10 @@ namespace DsxivDesktop
             if (OperatingSystem.IsWindows()) kv.Add(new("nvenc_opengl_vulkan_on_dxgi", "disabled"));
             // the monitor to stream (empty = the main monitor; Linux: Sunshine's monitor number)
             if (!string.IsNullOrWhiteSpace(display)) kv.Add(new("output_name", display.Trim()));
+            // Linux, a Flatpak or AppImage Sunshine on a Wayland desktop: these can't use KMS, and on their own they'd settle on
+            // X11 (XWayland), which shows a black screen. The desktop's screen sharing (the portal) works: it asks once.
+            if (OperatingSystem.IsLinux() && !Paths.SunshineCanUseKms(Exe) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+                kv.Add(new("capture", "portal"));
             var sb = new StringBuilder("# Written by DS-XIV Desktop. Edits are replaced at the next start.\n");
             foreach (var p in kv) sb.Append(p.Key).Append(" = ").Append(p.Value).Append('\n');
             File.WriteAllText(Conf, sb.ToString(), new UTF8Encoding(false));
