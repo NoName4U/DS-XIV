@@ -2,6 +2,25 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.7.5] - 2026-12-09
+
+### A redesigned app on the handheld
+- **A new home screen** in DS-XIV's dark colors: your PC up front with a big **Play** button and whether it's online, plus tiles for **Play anywhere**, **PC monitor**, **Companion** and **Controller**. Other PCs are listed under it. The PC you play is remembered.
+- **Made for each device, picked by itself:** a dual-screen layout on the Retroid Pocket Duo and AYN Thor (and a phone with a TV), with **quick actions on the bottom screen**; a phone layout upright and a sideways one; and tablet layouts, upright and sideways.
+- **Controller shortcuts on the home screen:** **A** plays, **X** picks the PC monitor, **Y** opens Settings.
+- **A new Settings screen** with everything DS-XIV in one place: DS-XIV Desktop, Play anywhere, PC monitor, starting FFXIV by itself, the companion, the stream's quality and the app's version with an update check. Moonlight's full settings are still there under **Controls and advanced**.
+- **The companion outside a stream:** the Companion tile opens it on its own page.
+- **Adding a PC** asks whether to pair with DS-XIV Desktop or add one by address.
+
+### Nothing on top of the game
+- **The XIV, Monitor and ✕ buttons are gone from the stream.**
+- **On two screens,** a bar above the companion has **Swap**, **Monitor**, **Keyboard** and **End**, and shows the connection: home network or Play anywhere, the delay and the frame rate. It turns amber when the connection struggles.
+- **On one screen,** swipe in from the right edge of the stream (or **hold Select** on the controller) for a side panel with the same buttons and the companion. The first few streams show a short hint about it. The panel works even with the companion turned off.
+- The **Side panel button** setting is gone, since there's no button anymore.
+
+### DS-XIV Desktop
+- No changes, only the version number, so both programs keep matching versions. If DS-XIV Desktop offers 0.7.5, updating is optional.
+
 ## [0.7.0] - 2026-12-09
 
 ### DS-XIV Desktop for Linux

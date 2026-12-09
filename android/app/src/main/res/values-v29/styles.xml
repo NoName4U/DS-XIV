@@ -4,5 +4,16 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <!-- Avoid some systems like MIUI which break the visibility of games title -->
         <item name="android:forceDarkAllowed">false</item>
+        <!-- DS-XIV colors (the logo kit's, as in DS-XIV Desktop) -->
+        <item name="android:colorAccent">#5BB8EC</item>
+        <item name="android:colorPrimary">#07090C</item>
+        <item name="android:colorPrimaryDark">#000000</item>
+        <item name="android:colorBackground">#07090C</item>
+        <item name="android:windowBackground">@color/dsx_bg</item>
+        <item name="android:textColorPrimary">#E6EBF2</item>
+        <item name="android:textColorSecondary">#8C99AA</item>
+        <item name="android:colorControlActivated">#5BB8EC</item>
+        <item name="android:alertDialogTheme">@style/DsxDialog</item>
+
     </style>
 </resources>

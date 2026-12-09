@@ -20,7 +20,7 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.7.0, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself, and the Linux version is new: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.7.5, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself, and the Linux version is new: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## Contents
 
@@ -31,13 +31,14 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 - **One-tap play.** Tap your PC in the app: DS-XIV Desktop starts FFXIV your way and the stream opens.
 - **Starts FFXIV your way:** through **Steam** (your Launch Options apply, so XIVLauncher-through-Steam works, and Steam counts your hours), **XIVLauncher**, or the **official launcher**.
 - **The companion on the second screen**: the [XIV Duo](https://github.com/NoName4U/XIV-Duo) plugin's hotbars, map, chat, party and more. The controller keeps controlling the game while you tap the companion.
-- **Swap screens** with the Swap button on the companion, and **end the stream** with the End button beside it (or the ✕ on the stream on one screen).
+- **Nothing on top of the game.** On two screens, the bar above the companion has **Swap**, **Monitor**, **Keyboard** and **End**, and shows how the connection is doing. On one screen, swipe in from the right edge (or hold **Select**) for a side panel with the same buttons and the companion.
 - **One-time password** on the device: when XIVLauncher asks for it, a box pops up on the device; type the 6 digits and XIVLauncher logs you in.
-- **Any monitor:** pick which of the PC's monitors to stream with the Monitor button in the stream (or Settings in the app, or DS-XIV Desktop's "Stream this monitor").
+- **Any monitor:** pick which of the PC's monitors to stream with the Monitor button (on the bottom screen or the side panel, the PC monitor tile on the home screen, or DS-XIV Desktop's "Stream this monitor").
 - **Play anywhere:** [Tailscale](https://tailscale.com/) is built into both programs, so the stream and the companion work on mobile data or any Wi-Fi with no router settings and no VPN app. Sign in once on each side with the same free Tailscale account. (Asking the router to open the ports, UPnP, is still there as an option.)
 - **Closes FFXIV after you stop streaming**, after a delay you pick (5 minutes by default), unless someone is using the PC.
 - **Pairing with a 6-digit code**, no PINs to type.
-- **Single-screen phones** work too: an **XIV** button opens the companion beside the stream.
+- **Made for each screen:** a dual-screen layout for the Retroid Pocket Duo and AYN Thor (with quick actions on the bottom screen), and layouts for phones (upright and sideways) and tablets. The app picks one by itself.
+- **Controller-friendly home:** **A** plays, **X** picks the monitor, **Y** opens Settings.
 
 ## What you need
 
@@ -86,7 +87,7 @@ The rest is the same as on Windows. The tray icon needs a desktop with a tray (K
 No uninstalling or unzipping again:
 
 - **DS-XIV Desktop:** when a new version is out, it shows a tray notification and an **Update to x.y.z** button in its **Updates** page. Click it: it downloads, swaps its files and restarts by itself. Settings and paired devices are kept. Keep the DS-XIV-Desktop folder somewhere you own (not Program Files) so it can update itself.
-- **DS-XIV on the handheld:** it offers the update when you open it, or use **Settings > DS-XIV companion > Check for updates**. It installs over the old version and keeps your settings. The first time, Android asks you to allow DS-XIV to install apps.
+- **DS-XIV on the handheld:** it offers the update when you open it, or use **Settings > About > Check**. It installs over the old version and keeps your settings. The first time, Android asks you to allow DS-XIV to install apps.
 
 Update both together: each release has both programs with the same version number. Every version stays on the [releases page](https://github.com/NoName4U/DS-XIV/releases), with what it changed.
 
@@ -113,22 +114,24 @@ Update both together: each release has both programs with the same version numbe
 
 ## Testing without the Duo
 
-- **Any Android phone** works. On one screen, tap **XIV** at the top of the stream for the companion.
+- **Any Android phone** works. On one screen, swipe in from the right edge of the stream for the companion.
 - **Two screens on a normal phone:** Developer options → **Simulate secondary displays** (e.g. 720p). Android adds a floating "second screen" and the companion goes there, like on the Duo. The Swap button works there too.
 - **Away from home:** pair and set up Play anywhere at home, then turn off the phone's Wi-Fi and use mobile data.
 
-## Settings in the app (Settings → DS-XIV companion)
+## Settings in the app
+
+The gear on the home screen (or **Y** on a controller).
 
 | Setting | What it does |
 |---|---|
-| DS-XIV Desktop: pair with a code | Pairs with DS-XIV Desktop (or unpairs). |
+| DS-XIV Desktop | Pairs with DS-XIV Desktop with a code (or unpairs). |
 | Play anywhere | Sets up the built-in Tailscale connection for away from home. |
-| Game on the second screen | Swaps the screens. The Swap button does the same. |
-| Show the companion | On the second screen, or the side panel on one screen. |
-| Start this app by itself | Starts when you open the PC. Default **FINAL FANTASY XIV**; empty = choose by hand. Only once per app launch, so quitting a stream returns to the list. |
-| Side panel button | The **XIV** button on single-screen devices. |
-| Plugin port | XIV Duo's port, default `11436`. |
-| Companion address | Empty = the PC you stream from. |
+| PC monitor | Which of the PC's monitors to stream. |
+| Start FFXIV by itself | Starts FFXIV when you open the PC. Only once per app launch, so quitting a stream returns to the list. |
+| Show the companion | On the second screen, or the side panel on one screen. The side panel's Monitor, Keyboard and End work either way. |
+| Game on the second screen | Swaps the screens (two screens only). The Swap button does the same. |
+| Stream: quality | Resolution, frame rate and bitrate. |
+| Stream: controls and advanced | Moonlight's full settings, plus the companion's port (default `11436`) and address (empty = the PC you stream from). |
 
 ## How it works
 

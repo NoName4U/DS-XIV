@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DS-XIV's palette (see dsxiv/ui/Ui.java) -->
+    <color name="dsx_bg">#07090C</color>
+</resources>

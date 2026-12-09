@@ -53,6 +53,13 @@ public class CompanionPresentation extends Presentation {
         hideSystemBars();
     }
 
+    /** The connection line in the bar (see CompanionView.setStats) */
+    public void setStats(String text, boolean good) {
+        if (view != null) {
+            view.setStats(text, good);
+        }
+    }
+
     private void setFocusable(boolean on) {
         textInput = on;
         Window w = getWindow();

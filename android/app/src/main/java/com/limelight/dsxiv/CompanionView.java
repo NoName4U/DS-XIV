@@ -34,8 +34,8 @@ import java.net.URL;
 
 /**
  * The companion screen: the XIV Duo plugin's web app in a WebView. While the plugin can't be reached (the game is starting or
- * the player is logging in) it shows a waiting screen with a box for XIVLauncher's one-time password. A small button in the
- * corner swaps the screens.
+ * the player is logging in) it shows a waiting screen with a box for XIVLauncher's one-time password. A bar along its top
+ * holds the stream's buttons (Swap, Monitor, Keyboard, End) and how the connection is doing, so nothing sits on the game.
  */
 @SuppressLint("ViewConstructor")
 public class CompanionView extends FrameLayout {
@@ -64,6 +64,12 @@ public class CompanionView extends FrameLayout {
 
         /** Picks the PC monitor to stream (null = no Monitor button) */
         Runnable pickMonitor();
+
+        /** Shows or hides the on-screen keyboard for the game (null = no Keyboard button) */
+        Runnable keyboard();
+
+        /** Closes the side panel this view is in (null on a second screen) */
+        Runnable closePanel();
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -77,6 +83,8 @@ public class CompanionView extends FrameLayout {
     private TextView otpResult;
     private boolean destroyed;
     private boolean pageLoaded;
+    private TextView statsText;
+    private View statsDot;
 
     private final Runnable probe = new Runnable() {
         @Override
@@ -93,6 +101,17 @@ public class CompanionView extends FrameLayout {
         this.actions = actions;
         setBackgroundColor(Color.BLACK);
         float d = getResources().getDisplayMetrics().density;
+
+        // the bar on top, the page under it
+        LinearLayout column = new LinearLayout(context);
+        column.setOrientation(LinearLayout.VERTICAL);
+        addView(column, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        View bar = actions != null ? buildBar(context) : null;
+        if (bar != null) {
+            column.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        FrameLayout body = new FrameLayout(context);
+        column.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         web = new WebView(context);
         web.setBackgroundColor(Color.BLACK);
@@ -131,7 +150,7 @@ public class CompanionView extends FrameLayout {
         // Focus is taken only while typing (requestTextFocus below).
         web.setFocusableInTouchMode(false);
         web.setVisibility(View.INVISIBLE);
-        addView(web, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        body.addView(web, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // ---- the waiting screen ----
         waiting = new LinearLayout(context);
@@ -140,68 +159,102 @@ public class CompanionView extends FrameLayout {
         int pad = (int) (24 * d);
         waiting.setPadding(pad, pad, pad, pad);
         status = new TextView(context);
-        status.setTextColor(0xFFB8C4D6);
+        status.setTextColor(com.limelight.dsxiv.ui.Ui.CHIP_TEXT);
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         status.setGravity(Gravity.CENTER);
         waiting.addView(status);
         if (actions != null && actions.canSendOtp()) {
             addOtpRow(context, d);
         }
-        addView(waiting, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-
-        // ---- the End and Swap buttons, bottom right ----
-        final Runnable swap = actions == null ? null : actions.swap();
-        final Runnable end = actions == null ? null : actions.endStream();
-        final Runnable monitor = actions == null ? null : actions.pickMonitor();
-        if (swap != null || end != null || monitor != null) {
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            if (end != null) {
-                row.addView(smallButton(context, d, "\u2715 End", end));
-            }
-            if (monitor != null) {
-                TextView mb = smallButton(context, d, "\u25A3 Monitor", monitor);
-                LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                mlp.leftMargin = (int) (6 * d);
-                row.addView(mb, mlp);
-            }
-            if (swap != null) {
-                TextView sb = smallButton(context, d, "\u21C5 Swap", swap);
-                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                slp.leftMargin = (int) (6 * d);
-                row.addView(sb, slp);
-            }
-            LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.BOTTOM | Gravity.END);
-            lp.setMargins(0, 0, (int) (6 * d), (int) (6 * d));
-            addView(row, lp);
-        }
+        body.addView(waiting, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         if (url == null) {
-            status.setText("DS-XIV companion\n\nNo PC address to connect to.\nSet one in Settings > DS-XIV companion.");
+            status.setText("DS-XIV companion\n\nThe companion is off, or there's no PC address for it.\nSettings > Show the companion turns it on.");
         } else {
             showWaiting();
         }
     }
 
-    private static TextView smallButton(Context context, float d, String text, final Runnable action) {
-        TextView b = new TextView(context);
-        b.setText(text);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        int ph = (int) (10 * d), pv = (int) (5 * d);
-        b.setPadding(ph, pv, ph, pv);
-        b.setBackground(pill(d));
-        b.setAlpha(0.6f);
-        b.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                action.run();
-            }
-        });
+    /**
+     * The stream's bar. On a second screen: the logo, the connection, Swap, Monitor, Keyboard and End.
+     * In the side panel (one screen): Monitor, Keyboard, End and a button that closes the panel, with the connection under them.
+     */
+    private View buildBar(Context c) {
+        final Runnable swap = actions.swap(), end = actions.endStream(), monitor = actions.pickMonitor(),
+                keyboard = actions.keyboard(), close = actions.closePanel();
+        if (swap == null && end == null && monitor == null && keyboard == null && close == null) {
+            return null;
+        }
+        LinearLayout outer = com.limelight.dsxiv.ui.Ui.column(c, 0);
+        outer.setBackgroundColor(Color.BLACK);
+        LinearLayout row = com.limelight.dsxiv.ui.Ui.row(c, 6);
+        int p = com.limelight.dsxiv.ui.Ui.dp(c, 8);
+        row.setPadding(p, p, p, p);
+        statsDot = com.limelight.dsxiv.ui.Ui.dot(c, com.limelight.dsxiv.ui.Ui.OFF, 8);
+        statsText = com.limelight.dsxiv.ui.Ui.text(c, "Connecting...", 12, com.limelight.dsxiv.ui.Ui.CHIP_TEXT, false);
+        statsText.setSingleLine(true);
+        statsText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        boolean panel = close != null;
+        if (!panel) {
+            android.widget.ImageView mark = new android.widget.ImageView(c);
+            mark.setImageResource(com.limelight.R.drawable.dsx_mark);
+            int m = com.limelight.dsxiv.ui.Ui.dp(c, 26);
+            row.addView(mark, new LinearLayout.LayoutParams(m, m));
+            LinearLayout stats = com.limelight.dsxiv.ui.Ui.row(c, 6);
+            stats.addView(statsDot);
+            stats.addView(statsText, com.limelight.dsxiv.ui.Ui.weight(1));
+            row.addView(stats, com.limelight.dsxiv.ui.Ui.margins(com.limelight.dsxiv.ui.Ui.weight(1), c, 4, 0, 0, 0));
+        }
+        float h = 40;
+        if (swap != null) {
+            row.addView(barButton(c, "Swap", "", h, swap, panel));
+        }
+        if (monitor != null) {
+            row.addView(barButton(c, "Monitor", "", h, monitor, panel), panel ? com.limelight.dsxiv.ui.Ui.weight(1) : com.limelight.dsxiv.ui.Ui.wrap());
+        }
+        if (keyboard != null) {
+            row.addView(barButton(c, "Keyboard", "", h, keyboard, panel), panel ? com.limelight.dsxiv.ui.Ui.weight(1) : com.limelight.dsxiv.ui.Ui.wrap());
+        }
+        if (end != null) {
+            row.addView(barButton(c, "End", "danger", h, end, panel), panel ? com.limelight.dsxiv.ui.Ui.weight(1) : com.limelight.dsxiv.ui.Ui.wrap());
+        }
+        if (close != null) {
+            android.widget.FrameLayout x = com.limelight.dsxiv.ui.Ui.iconButton(c, com.limelight.R.drawable.dsx_ic_chevron, "Close the panel", close);
+            int s40 = com.limelight.dsxiv.ui.Ui.dp(c, 40);
+            row.addView(x, new LinearLayout.LayoutParams(s40, s40));
+        }
+        outer.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (panel) {
+            LinearLayout stats = com.limelight.dsxiv.ui.Ui.row(c, 6);
+            stats.setPadding(com.limelight.dsxiv.ui.Ui.dp(c, 12), 0, com.limelight.dsxiv.ui.Ui.dp(c, 12), com.limelight.dsxiv.ui.Ui.dp(c, 8));
+            stats.addView(statsDot);
+            stats.addView(statsText, com.limelight.dsxiv.ui.Ui.weight(1));
+            outer.addView(stats, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        View line = new View(c);
+        line.setBackgroundColor(com.limelight.dsxiv.ui.Ui.EDGE);
+        outer.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, com.limelight.dsxiv.ui.Ui.dp(c, 1))));
+        return outer;
+    }
+
+    private static TextView barButton(Context c, String text, String kind, float h, Runnable action, boolean small) {
+        TextView b = com.limelight.dsxiv.ui.Ui.button(c, text, kind, h, action);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, small ? 12 : 13);
+        int pad = com.limelight.dsxiv.ui.Ui.dp(c, small ? 8 : 12);
+        b.setPadding(pad, 0, pad, 0);
+        // the stream keeps the controller: these are for touch only
+        b.setFocusable(false);
         return b;
+    }
+
+    /** The connection line: e.g. "Play anywhere · 38 ms · 60 fps", with a green or amber dot. */
+    public void setStats(String text, boolean good) {
+        if (statsText == null || destroyed) {
+            return;
+        }
+        statsText.setText(text);
+        statsDot.setBackground(com.limelight.dsxiv.ui.Ui.rounded(getContext(),
+                good ? com.limelight.dsxiv.ui.Ui.GOOD : com.limelight.dsxiv.ui.Ui.WARN, 4, 0));
     }
 
     static GradientDrawable pill(float d) {
@@ -216,7 +269,7 @@ public class CompanionView extends FrameLayout {
     private void addOtpRow(Context context, float d) {
         TextView label = new TextView(context);
         label.setText("Logging in with a one-time password? Type it here and DS-XIV Desktop passes it to XIVLauncher.");
-        label.setTextColor(0xFF8D99AE);
+        label.setTextColor(com.limelight.dsxiv.ui.Ui.MUTED);
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         label.setGravity(Gravity.CENTER);
         label.setPadding(0, (int) (20 * d), 0, (int) (8 * d));

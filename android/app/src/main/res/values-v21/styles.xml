@@ -7,8 +7,25 @@
     -->
     <style name="AppBaseTheme" parent="android:Theme.Material">
         <!-- API 21 theme customizations can go here. -->
-        <item name="android:statusBarColor">#212121</item>
-        <item name="android:navigationBarColor">#212121</item>
+        <item name="android:statusBarColor">#07090C</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <!-- DS-XIV colors (the logo kit's, as in DS-XIV Desktop) -->
+        <item name="android:colorAccent">#5BB8EC</item>
+        <item name="android:colorPrimary">#07090C</item>
+        <item name="android:colorPrimaryDark">#000000</item>
+        <item name="android:colorBackground">#07090C</item>
+        <item name="android:windowBackground">@color/dsx_bg</item>
+        <item name="android:textColorPrimary">#E6EBF2</item>
+        <item name="android:textColorSecondary">#8C99AA</item>
+        <item name="android:colorControlActivated">#5BB8EC</item>
+        <item name="android:alertDialogTheme">@style/DsxDialog</item>
+
     </style>
 
+    <style name="DsxDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#5BB8EC</item>
+        <item name="android:colorBackground">#0D141B</item>
+        <item name="android:textColorPrimary">#E6EBF2</item>
+        <item name="android:textColorSecondary">#B5C1CF</item>
+    </style>
 </resources>

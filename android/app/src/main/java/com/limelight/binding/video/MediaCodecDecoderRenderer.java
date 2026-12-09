@@ -1381,6 +1381,15 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         // Flip stats windows roughly every second
         if (SystemClock.uptimeMillis() >= activeWindowVideoStats.measurementStartTimestamp + 1000) {
+            {
+                // DS-XIV: the companion bar's connection line (always, not only with the overlay on)
+                VideoStats recent = new VideoStats();
+                recent.add(lastWindowVideoStats);
+                recent.add(activeWindowVideoStats);
+                long rtt = MoonBridge.getEstimatedRttInfo();
+                com.limelight.dsxiv.StreamStats.set((int) (rtt >> 32), recent.getFps().renderedFps,
+                        recent.totalFrames > 0 ? (float) recent.framesLost / recent.totalFrames * 100 : 0);
+            }
             if (prefs.enablePerfOverlay) {
                 VideoStats lastTwo = new VideoStats();
                 lastTwo.add(lastWindowVideoStats);

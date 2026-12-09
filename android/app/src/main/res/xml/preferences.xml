@@ -36,11 +36,6 @@
             android:summary="@string/dsxiv_summary_autostart"
             android:singleLine="true"
             android:defaultValue="FINAL FANTASY XIV" />
-        <CheckBoxPreference
-            android:key="dsxiv_panel_button"
-            android:title="@string/dsxiv_title_panel_button"
-            android:summary="@string/dsxiv_summary_panel_button"
-            android:defaultValue="true" />
         <EditTextPreference
             android:key="dsxiv_companion_port"
             android:title="@string/dsxiv_title_port"

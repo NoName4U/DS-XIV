@@ -201,6 +201,17 @@
             android:resizeableActivity="true"
             android:label="Play anywhere" />
         <activity
+            android:name=".dsxiv.ui.SettingsActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:label="Settings" />
+        <activity
+            android:name=".dsxiv.ui.CompanionActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="stateHidden|adjustResize"
+            android:label="Companion" />
+        <activity
             android:name=".dsxiv.MonitorSwitchActivity"
             android:exported="false"
             android:resizeableActivity="true"

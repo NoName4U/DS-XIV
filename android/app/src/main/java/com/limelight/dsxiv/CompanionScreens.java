@@ -2,32 +2,42 @@ package com.limelight.dsxiv;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import android.util.TypedValue;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import com.limelight.dsxiv.ui.Ui;
+
+import java.util.Collections;
+import java.util.Locale;
+
 /**
- * Puts the companion next to the stream.
+ * Puts the companion and the stream's buttons next to the stream, never on it.
  *
- * Two screens (Retroid Pocket Duo, AYN Thor, or Android's "Simulate secondary displays"): the
- * companion fills the other screen. One screen (a phone): a small "XIV" button on the stream
- * opens the companion as a side panel over the right part of the stream.
+ * Two screens (Retroid Pocket Duo, AYN Thor, a phone with a TV): the companion fills the other screen, with a bar on top
+ * for Swap, Monitor, Keyboard and End and how the connection is doing. One screen (a phone or tablet): a side panel with
+ * the same buttons and the companion slides in from the right edge (swipe in, or hold Select on a controller).
  */
 public class CompanionScreens implements DisplayManager.DisplayListener {
     private static final String TAG = "DSXIV";
-    private static final float PANEL_WIDTH = 0.45f;
+    private static final float PANEL_WIDTH = 0.36f;
+    private static final int PANEL_MIN_DP = 280, PANEL_MAX_DP = 480;
+    private static final long SELECT_HOLD_MS = 700;
+    private static final String PREFS = "dsxiv_ui", HINT_COUNT = "panelHintCount";
 
     private final Activity game;
     private final View streamView;
@@ -36,26 +46,34 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
     private final CompanionConfig config;
     private final String url;
     private final String streamHost;
-
-    private CompanionPresentation presentation;
-    private TextView panelButton;
-    private android.widget.LinearLayout endButton;
     private final Runnable endStream;
     private final Runnable pickMonitor;
+    private final Runnable keyboard;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private CompanionPresentation presentation;
+    private View edge;
+    private TextView hint;
     private FrameLayout panel;
     private CompanionView panelView;
     private boolean started;
+    private boolean hintShown;
 
-    /** endStream: asks whether to end the stream (the End buttons); pickMonitor: the PC monitor picker (null = none) */
-    public CompanionScreens(Activity game, View streamView, String streamHost, Runnable endStream, Runnable pickMonitor) {
+    /**
+     * endStream: asks whether to end the stream; pickMonitor: the PC monitor picker; keyboard: shows or hides the
+     * on-screen keyboard (null = no such button)
+     */
+    public CompanionScreens(Activity game, View streamView, String streamHost, Runnable endStream, Runnable pickMonitor,
+                            Runnable keyboard) {
         this.game = game;
         this.endStream = endStream;
         this.pickMonitor = pickMonitor;
+        this.keyboard = keyboard;
         this.streamView = streamView;
         this.content = game.findViewById(android.R.id.content);
         this.displayManager = (DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
         this.config = CompanionConfig.read(game);
-        this.url = config.urlFor(streamHost);
+        this.url = config.enabled ? config.urlFor(streamHost) : null;
         this.streamHost = streamHost;
     }
 
@@ -85,6 +103,35 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             }
 
             @Override
+            public Runnable keyboard() {
+                if (keyboard == null) {
+                    return null;
+                }
+                return new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!twoScreens) {
+                            hidePanel(); // the keyboard needs the room
+                        }
+                        keyboard.run();
+                    }
+                };
+            }
+
+            @Override
+            public Runnable closePanel() {
+                if (twoScreens) {
+                    return null;
+                }
+                return new Runnable() {
+                    @Override
+                    public void run() {
+                        hidePanel();
+                    }
+                };
+            }
+
+            @Override
             public boolean canSendOtp() {
                 return new DesktopLink(game).isPaired();
             }
@@ -107,9 +154,10 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
         }
         started = true;
         if (displayManager != null) {
-            displayManager.registerDisplayListener(this, new Handler(Looper.getMainLooper()));
+            displayManager.registerDisplayListener(this, handler);
         }
         update();
+        handler.post(ticker);
     }
 
     public void stop() {
@@ -117,12 +165,14 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             return;
         }
         started = false;
+        handler.removeCallbacksAndMessages(null);
         if (displayManager != null) {
             displayManager.unregisterDisplayListener(this);
         }
         dismissPresentation();
         removePanel();
-        removeEndButton();
+        removeEdge();
+        removeHint();
     }
 
     private void update() {
@@ -131,68 +181,77 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
         }
         Display second = config.enabled ? findSecondDisplay() : null;
         if (second != null) {
-            // the companion has its own End button
+            // the other screen has the buttons
             removePanel();
-            removeEndButton();
+            removeEdge();
+            removeHint();
             showPresentation(second);
         } else {
             dismissPresentation();
-            if (config.enabled && config.panelButton) {
-                addPanelButton();
-            }
-            addEndButton();
+            addEdge();
+            showHintOnce();
         }
     }
 
-    /** One screen (or no companion): small Monitor and End buttons in the stream's top right corner. */
-    private void addEndButton() {
-        if (endButton != null || content == null || endStream == null) {
+    /**
+     * Watches the controller's keys without taking any: holding Select opens or closes the side panel (one screen).
+     * Call from the activity's onKeyDown and onKeyUp.
+     */
+    public void observeKey(KeyEvent event) {
+        if (!started || event.getKeyCode() != KeyEvent.KEYCODE_BUTTON_SELECT) {
             return;
         }
-        float density = game.getResources().getDisplayMetrics().density;
-        endButton = new android.widget.LinearLayout(game);
-        endButton.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        if (pickMonitor != null) {
-            endButton.addView(cornerButton("\u25A3", "Pick the PC monitor to stream", pickMonitor, density));
-        }
-        TextView x = cornerButton("\u2715", "End the stream", endStream, density);
-        android.widget.LinearLayout.LayoutParams xlp = new android.widget.LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        xlp.leftMargin = (int) (6 * density);
-        endButton.addView(x, xlp);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-        lp.topMargin = (int) (8 * density);
-        lp.rightMargin = (int) (8 * density);
-        content.addView(endButton, lp);
-    }
-
-    private TextView cornerButton(String text, String description, final Runnable action, float density) {
-        TextView b = new TextView(game);
-        b.setText(text);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        b.setGravity(Gravity.CENTER);
-        int pad = (int) (8 * density);
-        b.setPadding((int) (12 * density), pad / 2 + 2, (int) (12 * density), pad / 2 + 2);
-        b.setBackground(CompanionView.pill(density));
-        b.setAlpha(0.6f);
-        b.setContentDescription(description);
-        b.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                action.run();
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            handler.removeCallbacks(selectHeld);
+            if (presentation == null) {
+                handler.postDelayed(selectHeld, SELECT_HOLD_MS);
             }
-        });
-        return b;
-    }
-
-    private void removeEndButton() {
-        if (endButton != null) {
-            content.removeView(endButton);
-            endButton = null;
+        } else if (event.getAction() == KeyEvent.ACTION_UP) {
+            handler.removeCallbacks(selectHeld);
         }
     }
+
+    private final Runnable selectHeld = new Runnable() {
+        @Override
+        public void run() {
+            if (started && presentation == null) {
+                togglePanel();
+            }
+        }
+    };
+
+    /** Every second: the connection line on the second screen's bar or the panel. */
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            if (!started) {
+                return;
+            }
+            String where = Anywhere.LOCAL.equals(streamHost) ? "Play anywhere" : "Home network";
+            String text;
+            boolean good = true;
+            if (StreamStats.fresh()) {
+                int rtt = StreamStats.rttMs();
+                text = where + (rtt >= 0 ? " \u00B7 " + rtt + " ms" : "")
+                        + " \u00B7 " + String.format(Locale.US, "%.0f", StreamStats.fps()) + " fps";
+                if (StreamStats.lossPercent() > 5) {
+                    text += " \u00B7 " + String.format(Locale.US, "%.0f", StreamStats.lossPercent()) + "% lost";
+                    good = false;
+                } else if (rtt > 80) {
+                    good = false;
+                }
+            } else {
+                text = where;
+            }
+            if (presentation != null) {
+                presentation.setStats(text, good);
+            }
+            if (panelView != null) {
+                panelView.setStats(text, good);
+            }
+            handler.postDelayed(this, 1000);
+        }
+    };
 
     @SuppressWarnings("deprecation")
     private Display findSecondDisplay() {
@@ -242,44 +301,121 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
         }
     }
 
-    // ---- single screen: button + side panel ----
+    // ---- one screen: the right edge and the side panel ----
 
-    private void addPanelButton() {
-        if (panelButton != null || content == null) {
+    /** A thin strip on the right edge: a swipe in from it opens the panel. */
+    private void addEdge() {
+        if (edge != null || content == null) {
             return;
         }
-        float density = game.getResources().getDisplayMetrics().density;
-        panelButton = new TextView(game);
-        panelButton.setText("XIV");
-        panelButton.setTextColor(Color.WHITE);
-        panelButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        panelButton.setGravity(Gravity.CENTER);
-        int padH = (int) (14 * density);
-        int padV = (int) (6 * density);
-        panelButton.setPadding(padH, padV, padH, padV);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0x99000000);
-        bg.setStroke((int) Math.max(1, density), 0x66FFFFFF);
-        bg.setCornerRadius(16 * density);
-        panelButton.setBackground(bg);
-        panelButton.setAlpha(0.7f);
-        panelButton.setOnClickListener(new View.OnClickListener() {
+        edge = new View(game);
+        final int swipe = Ui.dp(game, 24);
+        edge.setOnTouchListener(new View.OnTouchListener() {
+            float downX;
+            boolean opened;
+
             @Override
-            public void onClick(View v) {
-                togglePanel();
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        opened = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (!opened && downX - e.getRawX() > swipe) {
+                            opened = true;
+                            showPanel();
+                        }
+                        return true;
+                    default:
+                        return true;
+                }
             }
         });
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        lp.topMargin = (int) (8 * density);
-        content.addView(panelButton, lp);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(game, 24), Ui.dp(game, 200),
+                Gravity.END | Gravity.CENTER_VERTICAL);
+        content.addView(edge, lp);
+        if (Build.VERSION.SDK_INT >= 29) {
+            // the system's back swipe would win otherwise
+            edge.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                    v.setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, r - l, b - t)));
+                }
+            });
+        }
+    }
+
+    private void removeEdge() {
+        if (edge != null) {
+            content.removeView(edge);
+            edge = null;
+        }
+    }
+
+    /** The first few streams: how to open the panel, for a few seconds. */
+    private void showHintOnce() {
+        if (hintShown || content == null) {
+            return;
+        }
+        hintShown = true;
+        final SharedPreferences prefs = game.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        int count = prefs.getInt(HINT_COUNT, 0);
+        if (count >= 3) {
+            return;
+        }
+        prefs.edit().putInt(HINT_COUNT, count + 1).apply();
+        hint = Ui.text(game, "Swipe in from the right edge (or hold Select) for the companion, Monitor and End",
+                13, Ui.INK, false);
+        hint.setGravity(Gravity.CENTER);
+        int p = Ui.dp(game, 10);
+        hint.setPadding(Ui.dp(game, 16), p, Ui.dp(game, 16), p);
+        hint.setBackground(Ui.rounded(game, 0xE60D141B, 20, Ui.EDGE));
+        hint.setMaxWidth(Ui.dp(game, 420));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
+        lp.rightMargin = Ui.dp(game, 32);
+        content.addView(hint, lp);
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (hint != null) {
+                    hint.animate().alpha(0).setDuration(400).withEndAction(new Runnable() {
+                        @Override
+                        public void run() {
+                            removeHint();
+                        }
+                    });
+                }
+            }
+        }, 4000);
+    }
+
+    private void removeHint() {
+        if (hint != null) {
+            hint.animate().cancel();
+            content.removeView(hint);
+            hint = null;
+        }
     }
 
     private void togglePanel() {
+        if (panel != null && panel.getVisibility() == View.VISIBLE) {
+            hidePanel();
+        } else {
+            showPanel();
+        }
+    }
+
+    private void showPanel() {
+        if (content == null) {
+            return;
+        }
+        removeHint();
         if (panel == null) {
             panel = new FrameLayout(game);
             panel.setBackgroundColor(Color.BLACK);
+            panel.setClickable(true); // touches on the panel don't reach the stream
             panelView = new CompanionView(game, url, new CompanionView.FocusHost() {
                 @Override
                 public void setTextInput(boolean on) {
@@ -291,18 +427,30 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             panel.addView(panelView, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             int width = (int) (content.getWidth() * PANEL_WIDTH);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    width > 0 ? width : ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END);
-            // under the button, so the button can close it again
-            content.addView(panel, content.indexOfChild(panelButton), lp);
+            width = Math.max(Ui.dp(game, PANEL_MIN_DP), Math.min(Ui.dp(game, PANEL_MAX_DP), width));
+            width = Math.min(width, content.getWidth() > 0 ? content.getWidth() : width);
+            content.addView(panel, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
+        }
+        panel.setVisibility(View.VISIBLE);
+        panel.setTranslationX(panel.getWidth() > 0 ? panel.getWidth() : Ui.dp(game, PANEL_MIN_DP));
+        panel.animate().translationX(0).setDuration(180).start();
+        handler.removeCallbacks(ticker);
+        handler.post(ticker);
+    }
+
+    private void hidePanel() {
+        if (panel == null || panel.getVisibility() != View.VISIBLE) {
             return;
         }
-        boolean show = panel.getVisibility() != View.VISIBLE;
-        panel.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (!show) {
-            streamView.requestFocus();
-        }
+        final FrameLayout p = panel;
+        p.animate().translationX(p.getWidth()).setDuration(160).withEndAction(new Runnable() {
+            @Override
+            public void run() {
+                p.setVisibility(View.GONE);
+                p.setTranslationX(0);
+            }
+        }).start();
+        streamView.requestFocus();
     }
 
     private void removePanel() {
@@ -311,12 +459,9 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             panelView = null;
         }
         if (panel != null) {
+            panel.animate().cancel();
             content.removeView(panel);
             panel = null;
-        }
-        if (panelButton != null) {
-            content.removeView(panelButton);
-            panelButton = null;
         }
         streamView.requestFocus();
     }

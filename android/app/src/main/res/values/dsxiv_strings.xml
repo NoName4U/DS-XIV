@@ -7,8 +7,6 @@
     <string name="dsxiv_category_companion">DS-XIV companion</string>
     <string name="dsxiv_title_enabled">Show the companion</string>
     <string name="dsxiv_summary_enabled">On the second screen while streaming, or as a side panel on a single screen</string>
-    <string name="dsxiv_title_panel_button">Side panel button (single screen)</string>
-    <string name="dsxiv_summary_panel_button">On a device with one screen, show an \"XIV\" button on the stream that opens the companion beside it</string>
     <string name="dsxiv_title_port">Plugin port</string>
     <string name="dsxiv_summary_port">The XIV Duo plugin\'s port (default 11436)</string>
     <string name="dsxiv_title_host">Companion address</string>

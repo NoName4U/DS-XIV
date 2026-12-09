@@ -65,7 +65,10 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 public class PcView extends Activity implements AdapterFragmentCallbacks {
-    private RelativeLayout noPcFoundLayout;
+    // DS-XIV: the home screen (built in code for phone, tablet or dual-screen) and its quick actions on a second screen
+    private com.limelight.dsxiv.ui.HomeScreen home;
+    private com.limelight.dsxiv.ui.HomePresentation homePresentation;
+    private android.hardware.display.DisplayManager.DisplayListener displayListener;
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
@@ -126,7 +129,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int GAMESTREAM_EOL_ID = 11;
 
     private void initializeViews() {
-        setContentView(R.layout.activity_pc_view);
+        // Set default preferences if we've never been run
+        PreferenceManager.setDefaultValues(this, R.xml.preferences, false);
+
+        home = new com.limelight.dsxiv.ui.HomeScreen(this, homeHost);
+        setContentView(home.view());
 
         UiHelper.notifyNewRootView(this);
 
@@ -135,56 +142,203 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             setShouldDockBigOverlays(false);
         }
 
-        // Set default preferences if we've never been run
-        PreferenceManager.setDefaultValues(this, R.xml.preferences, false);
+        showHome();
+        updateHomePresentation();
+    }
 
-        // Set the correct layout for the PC grid
-        pcGridAdapter.updateLayoutWithPreferences(this, PreferenceConfiguration.readPreferences(this));
-
-        // Setup the list view
-        ImageButton settingsButton = findViewById(R.id.settingsButton);
-        ImageButton addComputerButton = findViewById(R.id.manuallyAddPc);
-        ImageButton helpButton = findViewById(R.id.helpButton);
-
-        settingsButton.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(PcView.this, StreamSettings.class));
+    /** the PCs as the computer manager last reported them */
+    private java.util.List<ComputerDetails> knownPcs() {
+        java.util.List<ComputerDetails> list = new java.util.ArrayList<>();
+        if (pcGridAdapter != null) {
+            for (int i = 0; i < pcGridAdapter.getCount(); i++) {
+                list.add(((ComputerObject) pcGridAdapter.getItem(i)).details);
             }
-        });
-        addComputerButton.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Intent i = new Intent(PcView.this, AddComputerManually.class);
-                startActivity(i);
-            }
-        });
-        helpButton.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                HelpLauncher.launchSetupGuide(PcView.this);
-            }
-        });
+        }
+        return list;
+    }
 
-        // Amazon review didn't like the help button because the wiki was not entirely
-        // navigable via the Fire TV remote (though the relevant parts were). Let's hide
-        // it on Fire TV.
-        if (getPackageManager().hasSystemFeature("amazon.hardware.fire_tv")) {
-            helpButton.setVisibility(View.GONE);
+    private void showHome() {
+        if (home != null) {
+            home.update(knownPcs());
+        }
+        if (homePresentation != null) {
+            homePresentation.refresh();
+        }
+    }
+
+    /** Dual-screen handhelds: the quick actions on the other screen while the home screen is open. */
+    private void updateHomePresentation() {
+        android.view.Display second = inForeground && home != null
+                && home.kind() == com.limelight.dsxiv.ui.Screens.Kind.DUAL
+                ? com.limelight.dsxiv.ui.Screens.secondDisplay(this) : null;
+        if (homePresentation != null && (second == null || homePresentation.getDisplay().getDisplayId() != second.getDisplayId())) {
+            try {
+                homePresentation.dismiss();
+            } catch (RuntimeException ignored) {
+            }
+            homePresentation = null;
+        }
+        if (second != null && homePresentation == null) {
+            try {
+                homePresentation = new com.limelight.dsxiv.ui.HomePresentation(this, second, homeHost);
+                homePresentation.show();
+            } catch (RuntimeException e) { // the display went away, or can't take a window
+                LimeLog.warning("Home quick actions: " + e);
+                homePresentation = null;
+            }
+        }
+    }
+
+    private void watchDisplays(boolean on) {
+        android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+        if (dm == null) {
+            return;
+        }
+        if (on && displayListener == null) {
+            displayListener = new android.hardware.display.DisplayManager.DisplayListener() {
+                @Override
+                public void onDisplayAdded(int displayId) {
+                    rebuildIfLayoutChanged();
+                }
+
+                @Override
+                public void onDisplayRemoved(int displayId) {
+                    rebuildIfLayoutChanged();
+                }
+
+                @Override
+                public void onDisplayChanged(int displayId) {
+                }
+            };
+            dm.registerDisplayListener(displayListener, new android.os.Handler(android.os.Looper.getMainLooper()));
+        } else if (!on && displayListener != null) {
+            dm.unregisterDisplayListener(displayListener);
+            displayListener = null;
+        }
+    }
+
+    private void rebuildIfLayoutChanged() {
+        if (completeOnCreateCalled && home != null && home.kind() != com.limelight.dsxiv.ui.Screens.kind(this)) {
+            initializeViews();
+        } else {
+            updateHomePresentation();
+        }
+    }
+
+    /** What the home screen's buttons do. */
+    private final com.limelight.dsxiv.ui.HomeScreen.Host homeHost = new com.limelight.dsxiv.ui.HomeScreen.Host() {
+        @Override
+        public void play(ComputerDetails pc, View anchor) {
+            com.limelight.dsxiv.ui.HomeScreen.rememberMain(PcView.this, pc.uuid);
+            if (pc.state == ComputerDetails.State.OFFLINE && pc.macAddress != null) {
+                doWakeOnLan(pc);
+            } else if (pc.state != ComputerDetails.State.ONLINE) {
+                showPcMenu(anchor, pc);
+            } else if (pc.pairState != PairState.PAIRED) {
+                doPair(pc);
+            } else {
+                doAppList(pc, false, false);
+            }
         }
 
-        getFragmentManager().beginTransaction()
-            .replace(R.id.pcFragmentContainer, new AdapterFragment())
-            .commitAllowingStateLoss();
+        @Override
+        public void menu(ComputerDetails pc, View anchor) {
+            showPcMenu(anchor, pc);
+        }
 
-        noPcFoundLayout = findViewById(R.id.no_pc_found_layout);
-        if (pcGridAdapter.getCount() == 0) {
-            noPcFoundLayout.setVisibility(View.VISIBLE);
+        @Override
+        public void addPc() {
+            new AlertDialog.Builder(PcView.this)
+                    .setTitle("Add a PC")
+                    .setItems(new CharSequence[]{"Pair with DS-XIV Desktop (6-digit code)", "Add a PC by its address"},
+                            new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which) {
+                                    if (which == 0) {
+                                        pairDesktop();
+                                    } else {
+                                        startActivity(new Intent(PcView.this, AddComputerManually.class));
+                                    }
+                                }
+                            })
+                    .show();
         }
-        else {
-            noPcFoundLayout.setVisibility(View.INVISIBLE);
+
+        @Override
+        public void pairDesktop() {
+            startActivity(new Intent(PcView.this, DesktopPairActivity.class));
         }
-        pcGridAdapter.notifyDataSetChanged();
+
+        @Override
+        public void settings() {
+            startActivity(new Intent(PcView.this, com.limelight.dsxiv.ui.SettingsActivity.class));
+        }
+
+        @Override
+        public void companion() {
+            ComputerDetails pc = home != null ? home.mainPc() : null;
+            Intent i = new Intent(PcView.this, com.limelight.dsxiv.ui.CompanionActivity.class);
+            if (pc != null && pc.activeAddress != null) {
+                i.putExtra(com.limelight.dsxiv.ui.CompanionActivity.EXTRA_HOST, pc.activeAddress.address);
+            }
+            startActivity(i);
+        }
+
+        @Override
+        public void monitor() {
+            com.limelight.dsxiv.MonitorPicker.showFromSettings(PcView.this);
+        }
+
+        @Override
+        public void anywhere() {
+            startActivity(new Intent(PcView.this, com.limelight.dsxiv.AnywhereActivity.class));
+        }
+    };
+
+    /** A PC's other actions, as a menu under the button or row that asked for it. */
+    private void showPcMenu(View anchor, final ComputerDetails details) {
+        ComputerObject computer = null;
+        for (int i = 0; pcGridAdapter != null && i < pcGridAdapter.getCount(); i++) {
+            ComputerObject o = (ComputerObject) pcGridAdapter.getItem(i);
+            if (o.details.uuid.equals(details.uuid)) {
+                computer = o;
+            }
+        }
+        if (computer == null) {
+            return;
+        }
+        final ComputerObject target = computer;
+        android.widget.PopupMenu popup = new android.widget.PopupMenu(this, anchor);
+        addPcMenuItems(popup.getMenu(), target);
+        popup.setOnMenuItemClickListener(new android.widget.PopupMenu.OnMenuItemClickListener() {
+            @Override
+            public boolean onMenuItemClick(MenuItem item) {
+                return handlePcAction(item.getItemId(), target);
+            }
+        });
+        popup.show();
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        // DS-XIV: controller shortcuts on the home screen (shown on a dual-screen handheld's other screen)
+        if (event.getRepeatCount() == 0) {
+            switch (keyCode) {
+                case android.view.KeyEvent.KEYCODE_BUTTON_X:
+                    homeHost.monitor();
+                    return true;
+                case android.view.KeyEvent.KEYCODE_BUTTON_Y:
+                    homeHost.settings();
+                    return true;
+                case android.view.KeyEvent.KEYCODE_BUTTON_A:
+                    if (getCurrentFocus() == null && home != null && home.playButton() != null) {
+                        home.playButton().performClick();
+                        return true;
+                    }
+                    break;
+            }
+        }
+        return super.onKeyDown(keyCode, event);
     }
 
     @Override
@@ -313,6 +467,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         inForeground = true;
         startComputerUpdates();
+        watchDisplays(true);
+        showHome();
+        updateHomePresentation();
 
         // DS-XIV: offer pairing with DS-XIV Desktop once, on first use
         offerDesktopPairing();
@@ -348,6 +505,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         inForeground = false;
         stopComputerUpdates(false);
+        watchDisplays(false);
+        updateHomePresentation();
     }
 
     @Override
@@ -366,9 +525,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 
         AdapterContextMenuInfo info = (AdapterContextMenuInfo) menuInfo;
         ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(info.position);
-
-        // Add a header with PC status details
         menu.clearHeader();
+        menu.setHeaderTitle(menuHeader(computer));
+        addPcMenuItems(menu, computer);
+    }
+
+    private String menuHeader(ComputerObject computer) {
         String headerTitle = computer.details.name + " - ";
         switch (computer.details.state)
         {
@@ -376,16 +538,20 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 headerTitle += getResources().getString(R.string.pcview_menu_header_online);
                 break;
             case OFFLINE:
-                menu.setHeaderIcon(R.drawable.ic_pc_offline);
                 headerTitle += getResources().getString(R.string.pcview_menu_header_offline);
                 break;
             case UNKNOWN:
                 headerTitle += getResources().getString(R.string.pcview_menu_header_unknown);
                 break;
         }
+        return headerTitle;
+    }
 
-        menu.setHeaderTitle(headerTitle);
-
+    private void addPcMenuItems(Menu menu, ComputerObject computer) {
+        if (!(menu instanceof ContextMenu)) {
+            // a popup menu has no header: its first line names the PC instead
+            menu.add(Menu.NONE, Menu.NONE, 0, menuHeader(computer)).setEnabled(false);
+        }
         // Inflate the context menu
         if (computer.details.state == ComputerDetails.State.OFFLINE ||
             computer.details.state == ComputerDetails.State.UNKNOWN) {
@@ -415,6 +581,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         menu.add(Menu.NONE, DELETE_ID, 6, getResources().getString(R.string.pcview_menu_delete_pc));
         menu.add(Menu.NONE, VIEW_DETAILS_ID, 7,  getResources().getString(R.string.pcview_menu_details));
     }
+
 
     @Override
     public void onContextMenuClosed(Menu menu) {
@@ -635,8 +802,15 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     @Override
     public boolean onContextItemSelected(MenuItem item) {
         AdapterContextMenuInfo info = (AdapterContextMenuInfo) item.getMenuInfo();
-        final ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(info.position);
-        switch (item.getItemId()) {
+        if (info == null) {
+            return super.onContextItemSelected(item);
+        }
+        return handlePcAction(item.getItemId(), (ComputerObject) pcGridAdapter.getItem(info.position))
+                || super.onContextItemSelected(item);
+    }
+
+    private boolean handlePcAction(int itemId, final ComputerObject computer) {
+        switch (itemId) {
             case PAIR_ID:
                 doPair(computer.details);
                 return true;
@@ -708,7 +882,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 return true;
 
             default:
-                return super.onContextItemSelected(item);
+                return false;
         }
     }
     
@@ -733,11 +907,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
                 pcGridAdapter.removeComputer(computer);
                 pcGridAdapter.notifyDataSetChanged();
+                showHome();
 
-                if (pcGridAdapter.getCount() == 0) {
-                    // Show the "Discovery in progress" view
-                    noPcFoundLayout.setVisibility(View.VISIBLE);
-                }
 
                 break;
             }
@@ -764,13 +935,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         else {
             // Add a new entry
             pcGridAdapter.addComputer(new ComputerObject(details));
-
-            // Remove the "Discovery in progress" view
-            noPcFoundLayout.setVisibility(View.INVISIBLE);
         }
 
         // Notify the view that the data has changed
         pcGridAdapter.notifyDataSetChanged();
+        showHome();
     }
 
     @Override

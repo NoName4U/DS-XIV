@@ -654,7 +654,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             public void run() {
                 com.limelight.dsxiv.MonitorPicker.showInStream(Game.this, dsxivHost);
             }
-        } : null);
+        } : null, new Runnable() {
+            @Override
+            public void run() {
+                toggleKeyboard();
+            }
+        });
+        com.limelight.dsxiv.StreamStats.clear();
         companionScreens.start();
 
         app = new NvApp(appName != null ? appName : "app", appId, appSupportsHdr);
@@ -1680,6 +1686,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public boolean handleKeyDown(KeyEvent event) {
+        if (companionScreens != null) {
+            companionScreens.observeKey(event);
+        }
         // Pass-through virtual navigation keys
         if ((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
             return false;
@@ -1762,6 +1771,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public boolean handleKeyUp(KeyEvent event) {
+        if (companionScreens != null) {
+            companionScreens.observeKey(event);
+        }
         // Pass-through virtual navigation keys
         if ((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
             return false;
