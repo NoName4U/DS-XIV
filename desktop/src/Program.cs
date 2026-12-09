@@ -29,7 +29,11 @@ namespace DsxivDesktop
             }
 
             using (var single = new Mutex(true, "DSXIV-Desktop-Instance", out bool first))
+            using (var fileLock = first ? LockInstance() : null)
             {
+                // Linux: the named mutex doesn't reach a copy started from another session or sandbox (Steam, say), and two
+                // copies stop each other's Sunshine in a loop (reported 2026-12-09). A locked file does.
+                if (first && fileLock == null && !OperatingSystem.IsWindows()) first = false;
                 if (!first)
                 {
                     SendEvent("show");
@@ -38,6 +42,20 @@ namespace DsxivDesktop
                 Updater.CleanUp();
                 return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, Avalonia.Controls.ShutdownMode.OnExplicitShutdown);
             }
+        }
+
+        /// <summary>Linux and macOS: holds DataDir/instance.lock while running; null when another copy holds it.</summary>
+        static System.IO.FileStream LockInstance()
+        {
+            if (OperatingSystem.IsWindows()) return null;
+            try
+            {
+                System.IO.Directory.CreateDirectory(Paths.DataDir);
+                return new System.IO.FileStream(System.IO.Path.Combine(Paths.DataDir, "instance.lock"),
+                    System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None);
+            }
+            catch (System.IO.IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
         }
 
         public static AppBuilder BuildAvaloniaApp() =>

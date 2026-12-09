@@ -40,6 +40,7 @@ namespace DsxivDesktop
         public void Write(int basePort, bool upnp, string display = null)
         {
             Directory.CreateDirectory(DataDir);
+            DedupePairedDevices();
             var kv = new List<KeyValuePair<string, string>>
             {
                 new("sunshine_name", SafeName(Environment.MachineName)),
@@ -79,6 +80,39 @@ namespace DsxivDesktop
             foreach (var p in kv) sb.Append(p.Key).Append(" = ").Append(p.Value).Append('\n');
             File.WriteAllText(Conf, sb.ToString(), new UTF8Encoding(false));
             File.WriteAllText(Apps, AppsJson(), new UTF8Encoding(false));
+        }
+
+        /// <summary>
+        /// Sunshine (2026.914 at least) added a device again each time it paired again, and then refused it: it lets a device
+        /// in only when it's listed exactly once ("The client is not authorized. Certificate verification failed", 401,
+        /// reported 2026-12-09 with the same phone listed 6 times). Keeps the newest entry of each certificate. Called
+        /// while Sunshine is stopped (it writes this file itself while running).
+        /// </summary>
+        void DedupePairedDevices()
+        {
+            try
+            {
+                if (!File.Exists(State)) return;
+                var doc = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(State));
+                var root = doc?["root"] as System.Text.Json.Nodes.JsonObject;
+                if (root?["named_devices"] is not System.Text.Json.Nodes.JsonArray devices) return;
+                var seen = new HashSet<string>();
+                var keep = new List<System.Text.Json.Nodes.JsonNode>();
+                for (int i = devices.Count - 1; i >= 0; i--) // newest last: keep the last of each
+                {
+                    var d = devices[i];
+                    var cert = d?["cert"]?.GetValue<string>()?.Replace("\r", "").Trim();
+                    if (cert != null && !seen.Add(cert)) continue;
+                    keep.Insert(0, d);
+                }
+                if (keep.Count == devices.Count) return;
+                int removed = devices.Count - keep.Count;
+                devices.Clear();
+                foreach (var d in keep) devices.Add(d?.DeepClone());
+                File.WriteAllText(State, doc.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+                Log.I("sunshine: removed " + removed + " duplicate paired device entr" + (removed == 1 ? "y" : "ies"));
+            }
+            catch (Exception e) { Log.W("sunshine: paired devices: " + e.Message); }
         }
 
         /// <summary>
@@ -587,6 +621,9 @@ namespace DsxivDesktop
         /// </summary>
         public async Task<bool> SubmitPin(string pin, string deviceName, int seconds = 30)
         {
+            // A device pairing again replaces its old pairing. Sunshine would otherwise list it twice and then refuse it
+            // (see SunshineFiles.DedupePairedDevices). Its old entries carry the same name; its new one is added after the PIN.
+            await RemoveClientsNamed(deviceName).ConfigureAwait(false);
             var until = DateTime.UtcNow.AddSeconds(seconds);
             while (DateTime.UtcNow < until)
             {
@@ -625,6 +662,29 @@ namespace DsxivDesktop
                 }
             }
             return false;
+        }
+
+        /// <summary>Unpairs Sunshine's clients with this name (a device that's pairing again).</summary>
+        async Task RemoveClientsNamed(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return;
+            try
+            {
+                var list = await Get("/api/clients/list").ConfigureAwait(false);
+                if (!(list.TryGetValue("named_certs", out var arr) && arr is object[] items)) return;
+                int n = 0;
+                foreach (var c in items.OfType<Dictionary<string, object>>())
+                {
+                    var uuid = c.Str("uuid");
+                    if (string.IsNullOrEmpty(uuid) || !string.Equals(c.Str("name"), name, StringComparison.Ordinal)) continue;
+                    var res = await Post("/api/clients/unpair", new Dictionary<string, object> { ["uuid"] = uuid }).ConfigureAwait(false);
+                    if (res.Bool("status")) n++;
+                    else Log.W("sunshine unpair: " + Json.Write(res));
+                }
+                if (n > 0) Log.I("sunshine: " + name + " is pairing again: removed its " + n + " old pairing" + (n == 1 ? "" : "s"));
+            }
+            catch (UnauthorizedAccessException) { throw; }
+            catch (Exception e) { Log.W("sunshine: old pairings of " + name + ": " + e.Message); }
         }
 
         public void Dispose() => http.Dispose();

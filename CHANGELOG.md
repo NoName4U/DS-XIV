@@ -2,6 +2,15 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.5] - 2026-12-09
+
+### DS-XIV Desktop
+- **Fixed: pairing again failed with "The client is not authorized. Certificate verification failed (401)"** or "A pairing session with this uniqueid already exists (409)". Each time a handheld paired again, Sunshine added it to its list once more, and this Sunshine refuses a device it lists more than once. DS-XIV Desktop now removes a device's old Sunshine pairing before it pairs again, and cleans up devices listed more than once when Sunshine starts.
+- **Fixed on Linux: opening DS-XIV Desktop while it was already running started a second copy.** The two kept stopping each other's Sunshine ("stopped unexpectedly (code 137)" over and over). Now the second one just shows the running window.
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.8.4] - 2026-12-09
 
 ### Streaming from a Linux PC with AMD graphics (Steam Deck)
