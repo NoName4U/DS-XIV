@@ -69,6 +69,10 @@ namespace DsxivDesktop
             // X11 (XWayland), which shows a black screen. The desktop's screen sharing (the portal) works: it asks once.
             if (OperatingSystem.IsLinux() && !Paths.SunshineCanUseKms(Exe) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
                 kv.Add(new("capture", "portal"));
+            // Linux: VA-API, the long-proven video encoder for AMD and Intel (what Steam Remote Play uses on the Steam Deck).
+            // Newer Sunshine tries its Vulkan encoder first, which on the Steam Deck (RADV) streamed broken, blocky video
+            // (reported 2026-12-09). Sunshine falls back to its own choice when VA-API doesn't work (NVIDIA, say).
+            if (OperatingSystem.IsLinux()) kv.Add(new("encoder", "vaapi"));
             var sb = new StringBuilder("# Written by DS-XIV Desktop. Edits are replaced at the next start.\n");
             foreach (var p in kv) sb.Append(p.Key).Append(" = ").Append(p.Value).Append('\n');
             File.WriteAllText(Conf, sb.ToString(), new UTF8Encoding(false));

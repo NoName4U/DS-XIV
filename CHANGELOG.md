@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.2] - 2026-12-09
+
+### DS-XIV Desktop on Linux
+- **Fixed: broken, blocky, colorful video when streaming from a Steam Deck** (and possibly other AMD Linux PCs). Newer Sunshine encodes the video with its new Vulkan encoder first, which on the Steam Deck streams broken pictures. DS-XIV Desktop now has Sunshine use VA-API, the proven encoder that Steam Remote Play uses on the Deck. If VA-API doesn't work on a PC (NVIDIA, say), Sunshine picks its own encoder like before.
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.8.1] - 2026-12-09
 
 ### Play anywhere
