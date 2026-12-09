@@ -28,6 +28,7 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.List;
@@ -45,6 +46,14 @@ public class DesktopPairActivity extends Activity {
     private Button pairButton;
     private TextView status;
     private boolean busy;
+
+    /** "Pair through Play anywhere": for networks that keep devices apart (hotels, work, school) or different networks */
+    private static final String TAILNET = "tailnet:";
+    private TextView anywhereStatus;
+    private Button anywhereButton, anywhereSignIn;
+    private boolean anywhereMode, anywherePolling, destroyed;
+    private String anywhereKey = "", anywhereAuthUrl = "";
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override
@@ -71,7 +80,8 @@ public class DesktopPairActivity extends Activity {
 
         col.addView(text("Pair with DS-XIV Desktop", 22, true));
         col.addView(text("On the PC, open DS-XIV Desktop (it runs in the tray). It shows a 6-digit code. "
-                + "Pair while the handheld is on the same Wi-Fi as the PC; after that it also works away from home.", 15, false));
+                + "Pair while the handheld is on the same Wi-Fi as the PC (or through Play anywhere, below); after that it also "
+                + "works away from home.", 15, false));
 
         col.addView(text("Your PC", 17, true));
         searchStatus = text("Looking for DS-XIV Desktop on this network...", 14, false);
@@ -92,6 +102,39 @@ public class DesktopPairActivity extends Activity {
         addressField.setSingleLine(true);
         addressField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         col.addView(addressField);
+
+        col.addView(text("Not on the same network?", 17, true));
+        col.addView(text("Hotel, work and school Wi-Fi often keep devices from seeing each other. Pair through Play anywhere "
+                + "instead: on the PC, open DS-XIV Desktop's Play anywhere page and sign in to Tailscale there, then sign in here "
+                + "with the same account. The PC shows up below.", 14, false));
+        anywhereButton = new Button(this);
+        anywhereButton.setText("Pair through Play anywhere");
+        anywhereButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startAnywhere();
+            }
+        });
+        col.addView(anywhereButton, wrap());
+        anywhereStatus = text("", 14, false);
+        anywhereStatus.setVisibility(View.GONE);
+        col.addView(anywhereStatus);
+        anywhereSignIn = new Button(this);
+        anywhereSignIn.setText("Sign in to Tailscale");
+        anywhereSignIn.setVisibility(View.GONE);
+        anywhereSignIn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!anywhereAuthUrl.isEmpty()) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(anywhereAuthUrl)));
+                    } catch (android.content.ActivityNotFoundException e) {
+                        anywhereStatus.setText("No browser found to sign in with.");
+                    }
+                }
+            }
+        });
+        col.addView(anywhereSignIn, wrap());
 
         col.addView(text("Code", 17, true));
         codeField = new EditText(this);
@@ -137,10 +180,150 @@ public class DesktopPairActivity extends Activity {
 
         bindService(new Intent(this, ComputerManagerService.class), serviceConnection, Service.BIND_AUTO_CREATE);
         search();
+        if (Anywhere.isEnabled(this) && Anywhere.libraryAvailable()) {
+            // already set up: look for the PC through it too
+            startAnywhere();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (anywhereMode) {
+            pollAnywhere(); // back from signing in in the browser
+        }
+    }
+
+    // ---- pairing through Play anywhere ----
+
+    private void startAnywhere() {
+        if (!Anywhere.libraryAvailable()) {
+            anywhereStatus.setVisibility(View.VISIBLE);
+            anywhereStatus.setText("Play anywhere isn't available on this device.");
+            return;
+        }
+        anywhereMode = true;
+        anywhereButton.setVisibility(View.GONE);
+        anywhereStatus.setVisibility(View.VISIBLE);
+        anywhereStatus.setText("Connecting to Tailscale...");
+        Anywhere.setEnabled(this, true);
+        pollAnywhere();
+    }
+
+    private void pollAnywhere() {
+        if (anywherePolling || destroyed) {
+            return;
+        }
+        anywherePolling = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final JSONObject st = Anywhere.status();
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        anywherePolling = false;
+                        if (destroyed) {
+                            return;
+                        }
+                        showAnywhere(st);
+                        ui.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                pollAnywhere();
+                            }
+                        }, 1500);
+                    }
+                });
+            }
+        }, "DSXIV-pair-anywhere").start();
+    }
+
+    private void showAnywhere(JSONObject st) {
+        String state = st.optString("state", "");
+        anywhereAuthUrl = st.optString("authURL", "");
+        anywhereSignIn.setVisibility(View.GONE);
+        switch (state) {
+            case "NeedsLogin":
+                if (anywhereAuthUrl.isEmpty()) {
+                    anywhereStatus.setText("Connecting to Tailscale...");
+                } else {
+                    anywhereStatus.setText("Sign in to Tailscale with the same account DS-XIV Desktop uses on the PC.");
+                    anywhereSignIn.setVisibility(View.VISIBLE);
+                }
+                return;
+            case "NeedsMachineAuth":
+                anywhereStatus.setText("Waiting for this device to be approved in your Tailscale admin console.");
+                return;
+            case "Running":
+                break;
+            default:
+                anywhereStatus.setText("Connecting to Tailscale...");
+                return;
+        }
+        String me = st.optString("account", "");
+        List<JSONObject> pcs = tailnetPcs(st);
+        StringBuilder key = new StringBuilder();
+        for (JSONObject p : pcs) {
+            key.append(p.optString("ip")).append(p.optBoolean("online")).append(';');
+        }
+        if (!key.toString().equals(anywhereKey)) {
+            anywhereKey = key.toString();
+            for (int i = foundGroup.getChildCount() - 1; i >= 0; i--) {
+                Object tag = foundGroup.getChildAt(i).getTag();
+                if (tag instanceof String && ((String) tag).startsWith(TAILNET)) {
+                    foundGroup.removeViewAt(i);
+                }
+            }
+            for (JSONObject p : pcs) {
+                RadioButton r = new RadioButton(this);
+                String name = p.optString("name");
+                r.setText(pcLabel(name) + "  (Play anywhere" + (p.optBoolean("online") ? "" : ", offline") + ")");
+                r.setTag(TAILNET + p.optString("ip") + "|" + name);
+                r.setEnabled(p.optBoolean("online"));
+                foundGroup.addView(r);
+                if (pcs.size() == 1 && p.optBoolean("online") && foundGroup.getCheckedRadioButtonId() == -1) {
+                    r.setChecked(true);
+                }
+            }
+        }
+        anywhereStatus.setText(pcs.isEmpty()
+                ? "Signed in as " + me + ". No DS-XIV Desktop on this account yet: on the PC, open DS-XIV Desktop's Play anywhere "
+                + "page, click Set up and sign in with " + (me.isEmpty() ? "the same account" : me) + "."
+                : "Signed in as " + me + ". Your PC is listed under Your PC: enter the code and tap Pair.");
+    }
+
+    /** the tailnet's DS-XIV Desktop PCs: named "dsxiv-...", and not a phone or handheld */
+    private static List<JSONObject> tailnetPcs(JSONObject st) {
+        List<JSONObject> out = new java.util.ArrayList<>();
+        JSONArray peers = st.optJSONArray("peers");
+        if (peers == null) {
+            return out;
+        }
+        for (int i = 0; i < peers.length(); i++) {
+            JSONObject p = peers.optJSONObject(i);
+            if (p == null || p.optString("ip").isEmpty()) {
+                continue;
+            }
+            String os = p.optString("os", "").toLowerCase(java.util.Locale.ROOT);
+            if (!p.optString("name").toLowerCase(java.util.Locale.ROOT).startsWith("dsxiv-")
+                    || os.equals("android") || os.equals("ios")) {
+                continue;
+            }
+            out.add(p);
+        }
+        return out;
+    }
+
+    /** "dsxiv-steamdeck" shows as "steamdeck" */
+    private static String pcLabel(String tailnetName) {
+        return tailnetName.toLowerCase(java.util.Locale.ROOT).startsWith("dsxiv-") ? tailnetName.substring(6) : tailnetName;
     }
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
+        ui.removeCallbacksAndMessages(null);
         super.onDestroy();
         unbindService(serviceConnection);
     }
@@ -173,6 +356,7 @@ public class DesktopPairActivity extends Activity {
                             return;
                         }
                         foundGroup.removeAllViews();
+                        anywhereKey = ""; // the Play anywhere PCs are added again at the next check
                         for (DesktopLink.Found f : found) {
                             RadioButton r = new RadioButton(DesktopPairActivity.this);
                             r.setText(f.pcName + "  (" + f.address + ")");
@@ -182,7 +366,9 @@ public class DesktopPairActivity extends Activity {
                         if (found.size() == 1) {
                             ((RadioButton) foundGroup.getChildAt(0)).setChecked(true);
                         }
-                        searchStatus.setText(found.isEmpty()
+                        searchStatus.setText(found.isEmpty() && anywhereMode
+                                ? "Not found on this Wi-Fi. If Play anywhere finds it, it's listed here too."
+                                : found.isEmpty()
                                 ? "Didn't find it. Check DS-XIV Desktop is running and this device is on the same Wi-Fi (not a guest network), or type the address DS-XIV Desktop shows below. Pair tells you more if it can't reach it."
                                 : "Found:");
                     }
@@ -237,7 +423,15 @@ public class DesktopPairActivity extends Activity {
                 String result;
                 boolean ok = false;
                 try {
-                    result = doPair(host, code);
+                    String target = host;
+                    if (host.startsWith(TAILNET)) {
+                        // open the PC's ports on this device through the tunnel, then pair with it there
+                        String[] ipName = host.substring(TAILNET.length()).split("\\|", 2);
+                        say("Connecting to the PC through Play anywhere...");
+                        Anywhere.setPc(DesktopPairActivity.this, ipName[0], ipName.length > 1 ? ipName[1] : "", null);
+                        target = Anywhere.LOCAL;
+                    }
+                    result = doPair(target, code);
                     ok = true;
                 } catch (Exception e) {
                     result = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -277,6 +471,12 @@ public class DesktopPairActivity extends Activity {
         if (port <= 0 || sunshine == null || !sunshine.optBoolean("running", false)) {
             throw new Exception("Paired with DS-XIV Desktop, but its streaming server isn't running. "
                     + "Check the Status section in DS-XIV Desktop, then pair again.");
+        }
+
+        if (Anywhere.LOCAL.equals(host)) {
+            // the stream server's ports are known now: open those through the tunnel too
+            Anywhere.forward(this);
+            Thread.sleep(500);
         }
 
         say("Adding the PC...");

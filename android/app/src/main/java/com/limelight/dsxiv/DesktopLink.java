@@ -96,6 +96,11 @@ public final class DesktopLink {
         if (sunshine != null) {
             e.putInt("sunshinePort", sunshine.optInt("port", 0));
         }
+        if (Anywhere.LOCAL.equals(reachedAt)) {
+            // paired through Play anywhere: remember the PC's home address for when the handheld is on its network
+            List<String> lan = lanAddresses(info, null);
+            reachedAt = lan.isEmpty() ? null : lan.get(0);
+        }
         if (reachedAt != null) {
             e.putString("lan", reachedAt);
         }

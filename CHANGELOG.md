@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.0] - 2026-12-09
+
+### On the handheld
+- **Pair through Play anywhere.** When the handheld can't reach the PC on the Wi-Fi (hotels, guest networks, school or work Wi-Fi that keeps devices apart), the pair screen now has **Pair through Play anywhere**. Set up Play anywhere in DS-XIV Desktop first (Play anywhere → Set up → sign in). Then on the handheld, tap the button, sign in to the same Tailscale account, pick your PC, enter the code shown in DS-XIV Desktop and tap Pair. The handheld finds the PC and pairs with it over the internet instead.
+
+### DS-XIV Desktop
+- No changes, only the version number.
+
 ## [0.7.9] - 2026-12-09
 
 ### DS-XIV Desktop on Linux
