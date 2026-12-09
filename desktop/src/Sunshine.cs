@@ -52,9 +52,9 @@ namespace DsxivDesktop
                 new("system_tray", "disabled"),
                 new("notify_pre_releases", "disabled"),
                 new("install_steam_audio_drivers", "disabled"),
-                // Linux with AMD graphics (the Steam Deck): H.264 only. HEVC from VA-API there showed broken, blocky
-                // video on phones where H.264 is clean (reported 2026-12-09). 0: Sunshine offers what the encoder can.
-                new("hevc_mode", OperatingSystem.IsLinux() && LinuxAmdGraphics() ? "1" : "0"),
+                // 0: Sunshine offers what the encoder can. (Linux with AMD graphics: the handheld picks H.264 itself
+                // unless the player chose a codec; see PreferH264.)
+                new("hevc_mode", "0"),
                 new("av1_mode", "0"),
                 new("min_log_level", "2"),
                 new("file_state", P(State)),
@@ -80,6 +80,13 @@ namespace DsxivDesktop
             File.WriteAllText(Conf, sb.ToString(), new UTF8Encoding(false));
             File.WriteAllText(Apps, AppsJson(), new UTF8Encoding(false));
         }
+
+        /// <summary>
+        /// The handheld should stream H.264 from this PC when its codec setting is Auto: Linux with AMD graphics (the Steam
+        /// Deck), where HEVC from VA-API showed broken, blocky video on phones and H.264 was clean (reported 2026-12-09).
+        /// </summary>
+        public static bool PreferH264 => preferH264.Value;
+        static readonly Lazy<bool> preferH264 = new(() => OperatingSystem.IsLinux() && LinuxAmdGraphics());
 
         /// <summary>Linux: the PC's graphics are AMD (a vendor 0x1002 card and no NVIDIA one).</summary>
         static bool LinuxAmdGraphics()

@@ -238,6 +238,39 @@ public class Game extends Activity implements SurfaceHolder.Callback,
      * DS-XIV: while the game starts, asks DS-XIV Desktop every 2 seconds whether XIVLauncher wants the one-time password,
      * and if so shows a box for it on this device. Stops once FFXIV runs (or after 10 minutes).
      */
+    /**
+     * DS-XIV: with the codec setting on Auto, stream H.264 when DS-XIV Desktop asks for it (Linux with AMD graphics, like the
+     * Steam Deck, whose HEVC broke up on phones). Asks the PC fresh (briefly: the connection starts right after), else uses
+     * what it said last time. A codec the player chose is always kept.
+     */
+    private void applyDesktopCodecPreference(final String host) {
+        if (prefConfig.videoFormat != PreferenceConfiguration.FormatOption.AUTO || host == null) {
+            return;
+        }
+        final DesktopLink link = new DesktopLink(this);
+        if (!link.isPaired()) {
+            return;
+        }
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    link.info(host);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        t.start();
+        try {
+            t.join(1500);
+        } catch (InterruptedException ignored) {
+        }
+        if (link.preferH264()) {
+            LimeLog.info("DS-XIV Desktop prefers H.264 for this PC: streaming H.264");
+            prefConfig.videoFormat = PreferenceConfiguration.FormatOption.FORCE_H264;
+        }
+    }
+
     private void watchForOtp(final DesktopLink link, final String host) {
         new Thread(new Runnable() {
             @Override
@@ -647,6 +680,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // DS-XIV: the companion on the second screen (or a side panel on one screen)
         dsxivHost = host;
+        applyDesktopCodecPreference(host);
         companionScreens = new CompanionScreens(this, streamView, host, new Runnable() {
             @Override
             public void run() {

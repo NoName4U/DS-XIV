@@ -351,6 +351,8 @@ namespace DsxivDesktop
                 ["app"] = "dsxiv-desktop",
                 ["version"] = Version,
                 ["pcName"] = Environment.MachineName,
+                // the handheld's codec when its setting is Auto
+                ["video"] = new Dictionary<string, object> { ["preferH264"] = SunshineFiles.PreferH264 },
                 ["sunshine"] = new Dictionary<string, object>
                 {
                     ["port"] = SunshinePort,

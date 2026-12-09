@@ -2,6 +2,13 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.4] - 2026-12-09
+
+### Streaming from a Linux PC with AMD graphics (Steam Deck)
+- **Your codec choice wins again.** 0.8.3 turned HEVC off on these PCs altogether. Now DS-XIV Desktop offers it again, and the handheld uses H.264 for these PCs only while **Change codec settings** is on Auto (the default). Pick HEVC (or AV1) there and the stream uses it. Windows and other PCs are unchanged.
+
+**Update both apps.**
+
 ## [0.8.3] - 2026-12-09
 
 ### DS-XIV Desktop on Linux

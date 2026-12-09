@@ -78,6 +78,11 @@ public final class DesktopLink {
         return out;
     }
 
+    /** DS-XIV Desktop asks for H.264 when the codec setting is Auto (Linux with AMD graphics, like the Steam Deck). */
+    public boolean preferH264() {
+        return prefs.getBoolean("preferH264", false);
+    }
+
     public int sunshinePort() {
         return prefs.getInt("sunshinePort", 0);
     }
@@ -92,6 +97,10 @@ public final class DesktopLink {
             e.putString("token", token);
         }
         e.putString("pcName", info.optString("pcName", ""));
+        JSONObject video = info.optJSONObject("video");
+        if (video != null) {
+            e.putBoolean("preferH264", video.optBoolean("preferH264", false));
+        }
         JSONObject sunshine = info.optJSONObject("sunshine");
         if (sunshine != null) {
             e.putInt("sunshinePort", sunshine.optInt("port", 0));
