@@ -221,7 +221,11 @@ namespace DsxivDesktop
                     closeTimer = new Timer(_ => CloseIfIdle(), null, TimeSpan.FromMinutes(minutes), Timeout.InfiniteTimeSpan);
             }
             Say(minutes > 0 ? "stream ended; FFXIV closes in " + minutes + " min unless a stream starts again" : "stream ended");
+            Ended?.Invoke();
         }
+
+        /// <summary>a stream ended (may be raised twice for one stream: the handheld and Sunshine both report it)</summary>
+        public event Action Ended;
 
         void CloseIfIdle()
         {

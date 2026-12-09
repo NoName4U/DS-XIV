@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.8] - 2026-12-09
+
+### DS-XIV Desktop on Linux
+- **Fixed: on a Steam Deck, every second stream failed** ("No video received from host" or "Failed to start FINAL FANTASY XIV"), and Sunshine crashed. This Sunshine gets the screen from the desktop only once per start: the next stream waited forever for it, and Sunshine gave up ("Hang detected"). DS-XIV Desktop now starts Sunshine fresh a few seconds after each stream ends, so every stream is a first one. This only happens on Linux PCs where Sunshine captures the screen through the desktop's screen sharing (Sunshine from Discover, or the AppImage).
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.8.7] - 2026-12-09
 
 ### On the handheld

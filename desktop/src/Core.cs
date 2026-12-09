@@ -50,6 +50,7 @@ namespace DsxivDesktop
             Files = new SunshineFiles { Exe = Paths.SunshineExe(Settings.SunshinePath) };
             Game = new Game(() => Settings);
             Game.Changed += Raise;
+            Game.Ended += RestartSunshineAfterStream;
 
             StartSunshine();
             Tunnel.Changed += Raise;
@@ -215,6 +216,31 @@ namespace DsxivDesktop
         public bool CaptureFixable => Paths.SunshineCanUseKms(Files?.Exe);
 
         /// <summary>Linux: restarts the stream server with a fresh log (after the player allowed screen sharing, say)</summary>
+        int restartAfterStream;
+
+        /// <summary>
+        /// Linux, Sunshine capturing through the desktop's screen sharing: start Sunshine fresh after each stream. In Sunshine
+        /// 2026.914 on the Steam Deck the first stream after a start works, and the next one never gets the screen: Sunshine
+        /// hangs, then quits ("Hang detected! Session failed to terminate", reported 2026-12-09 three times), and the handheld
+        /// says it got no video or couldn't start the game. A few seconds after the stream, unless another one started.
+        /// </summary>
+        void RestartSunshineAfterStream()
+        {
+            if (!OperatingSystem.IsLinux() || !Files.UsesPortal || disposed) return;
+            int mine = Interlocked.Increment(ref restartAfterStream);
+            Task.Run(async () =>
+            {
+                await Task.Delay(3000).ConfigureAwait(false);
+                if (mine != Volatile.Read(ref restartAfterStream) || Game.Streaming || disposed) return;
+                Log.I("sunshine: starting fresh for the next stream (its screen capture works once per start here)");
+                Sunshine.Stop();
+                Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
+                Sunshine.MarkHealthy();
+                Sunshine.Start();
+                Raise();
+            });
+        }
+
         public void RestartSunshine()
         {
             Sunshine.Stop();

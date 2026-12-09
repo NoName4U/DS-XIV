@@ -37,12 +37,16 @@ namespace DsxivDesktop
 
         static string P(string path) => path.Replace('\\', '/');
 
-        bool kdeAllowed;
+        bool kdeAllowed, usesPortal;
+
+        /// <summary>Sunshine captures the screen through the desktop's screen sharing (Linux, Flatpak or AppImage, Wayland).</summary>
+        public bool UsesPortal => usesPortal;
 
         public void Write(int basePort, bool upnp, string display = null)
         {
             Directory.CreateDirectory(DataDir);
             DedupePairedDevices();
+            usesPortal = false;
             var kv = new List<KeyValuePair<string, string>>
             {
                 new("sunshine_name", SafeName(Environment.MachineName)),
@@ -75,6 +79,7 @@ namespace DsxivDesktop
             if (OperatingSystem.IsLinux() && !Paths.SunshineCanUseKms(Exe) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
             {
                 kv.Add(new("capture", "portal"));
+                usesPortal = true;
                 if (!kdeAllowed) { kdeAllowed = true; Platform.AllowKdeRemoteDesktop(Paths.FlatpakId(Exe)); }
             }
             // Linux: VA-API, the long-proven video encoder for AMD and Intel (what Steam Remote Play uses on the Steam Deck).
