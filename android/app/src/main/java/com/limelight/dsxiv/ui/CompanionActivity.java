@@ -48,7 +48,10 @@ public class CompanionActivity extends Activity {
         }));
         LinearLayout words = Ui.column(c, 0);
         words.addView(Ui.title(c, "Companion", 17));
-        TextView where = Ui.muted(c, url != null ? url : "No PC yet", 12);
+        // the PC's name, not the plugin's address (that only matters when something's wrong, and the waiting screen says so)
+        com.limelight.dsxiv.DesktopLink pcLink = new com.limelight.dsxiv.DesktopLink(c);
+        String pcName = host != null && pcLink.useFor(host, null) ? pcLink.pcName() : "";
+        TextView where = Ui.muted(c, url == null ? "No PC yet" : pcName.isEmpty() ? "Your PC" : pcName, 12);
         where.setSingleLine(true);
         where.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         words.addView(where);

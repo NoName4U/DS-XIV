@@ -467,7 +467,7 @@ public class CompanionView extends FrameLayout {
             msg = "XIV Duo is installed on " + pc + ". It starts with FFXIV: this screen fills in by itself once you're in game."
                     + "\n\nThe first time, type the pairing key that /xivduo shows in game.";
         } else if ("running".equals(pluginState)) {
-            msg = "XIV Duo is running on " + pc + ", but this device can't reach it at\n" + url + "\n\nIs it on the same Wi-Fi "
+            msg = "XIV Duo is running on " + pc + ", but this device can't reach it.\n\nIs it on the same Wi-Fi "
                     + "(or Play anywhere)? If the PC's firewall asked about FFXIV, allow it on private networks.";
         } else if ("not-loaded".equals(pluginState)) {
             msg = "FFXIV is running on " + pc + ", but XIV Duo doesn't answer. In game, open /xlplugins and check that "
@@ -482,7 +482,7 @@ public class CompanionView extends FrameLayout {
             msg = ABOUT + "\n\n" + (pcText != null ? pcText : "XIVLauncher wasn't found on " + pc + ".");
             showGuide = true;
         } else {
-            msg = "Waiting for FFXIV and the XIV Duo plugin\n(" + url + ").\n\nThis screen fills in by itself once you're in game."
+            msg = "Waiting for FFXIV and the XIV Duo plugin.\n\nThis screen fills in by itself once you're in game."
                     + "\nNot set up yet? The companion needs the XIV Duo plugin on the PC.";
             showGuide = true;
         }

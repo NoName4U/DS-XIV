@@ -12,7 +12,15 @@ namespace DsxivDesktop
     /// <summary>Everything DS-XIV Desktop does, without the window: the window only shows <see cref="Core"/>'s state.</summary>
     public sealed class Core : IDisposable
     {
-        public static string Version => Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+        /// <summary>"0.9.1", or "0.9.1.1" for a hotfix (four parts only when the fourth isn't 0)</summary>
+        public static string Version
+        {
+            get
+            {
+                var v = Assembly.GetExecutingAssembly().GetName().Version;
+                return v.Revision > 0 ? v.ToString(4) : v.ToString(3);
+            }
+        }
 
         public Settings Settings { get; private set; }
         public SunshineFiles Files { get; private set; }

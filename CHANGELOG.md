@@ -2,6 +2,16 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.9.1.1] - 2026-12-10
+
+A small fix on top of 0.9.1.
+
+### On the handheld
+- **The companion screen no longer shows the plugin's web address.** The top of the Companion screen shows the PC's name instead of `http://(address):11436/`, and the waiting message doesn't repeat it. The address only mattered when something was wrong, and the message already says what to check.
+
+### DS-XIV Desktop
+- Shows and compares a fourth version number (like 0.9.1.1), so a hotfix is offered once and not again after it's installed.
+
 ## [0.9.1] - 2026-12-10
 
 ### On the handheld
