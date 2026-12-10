@@ -2,7 +2,7 @@
 
 Each release's notes on GitHub come from its section here.
 
-## [0.9.1] - unreleased
+## [0.9.1] - 2026-12-10
 
 ### On the handheld
 - **The companion screen explains what's missing.** While it waits, it asks DS-XIV Desktop whether the XIV Duo plugin is set up on the PC, and says what to do: it's installed and starts with FFXIV; it isn't installed yet (with the in-game steps, skipping the repository step if it's already added); FFXIV runs but the plugin doesn't answer (check `/xlplugins`); XIVLauncher wasn't found; or the plugin runs but this device can't reach it. An **XIV Duo setup guide** button opens the plugin's install steps.
