@@ -561,6 +561,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        dsxivAlive = true;
 
         UiHelper.setLocale(this);
 
@@ -1460,6 +1461,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        dsxivAlive = false;
 
         if (companionScreens != null) {
             companionScreens.stop();
@@ -2787,8 +2789,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 if (!displayedFailureDialog && restarting) {
                     displayedFailureDialog = true;
                     LimeLog.severe(stage + " failed: " + errorCode + " (the PC's stream server is restarting)");
-                    Dialog.displayDialog(Game.this, getResources().getString(R.string.conn_error_title),
-                            "The PC's stream server is restarting (a setting changed, or it just started). Try again in a few seconds.", true);
+                    retryWhenStreamServerReady();
                     return;
                 }
 
@@ -2816,6 +2817,80 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
             }
         });
+    }
+
+    /** DS-XIV: how many times this stream started again by itself after the PC's stream server restarted */
+    private static final String EXTRA_DSXIV_RETRY = "DsxivRetry";
+    private static volatile boolean dsxivAlive;
+
+    /**
+     * DS-XIV: the PC's stream server is restarting (a setting changed on the PC, or it just started): waits for it, up to a
+     * minute, then starts the stream again by itself. Twice at most; then, or if it takes longer, the old message.
+     */
+    private void retryWhenStreamServerReady() {
+        final int tries = getIntent().getIntExtra(EXTRA_DSXIV_RETRY, 0);
+        final String later = "The PC's stream server is restarting (a setting changed, or it just started). Try again in a few seconds.";
+        if (tries >= 2) {
+            Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title), later, true);
+            return;
+        }
+        spinner = SpinnerDialog.displayDialog(this, "Stream server restarting",
+                "The PC's stream server is restarting (a setting changed, or it just started). The stream starts again as soon as it's ready...", true);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                long until = System.currentTimeMillis() + 60000;
+                boolean ready = false;
+                while (!isFinishing() && System.currentTimeMillis() < until) {
+                    try {
+                        Thread.sleep(1500);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    if (!streamServerRestarting()) {
+                        ready = true;
+                        break;
+                    }
+                }
+                final boolean go = ready;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) {
+                            return; // backed out of the wait
+                        }
+                        if (spinner != null) {
+                            spinner.dismiss();
+                            spinner = null;
+                        }
+                        if (!go) {
+                            Dialog.displayDialog(Game.this, getResources().getString(R.string.conn_error_title), later, true);
+                            return;
+                        }
+                        LimeLog.info("DS-XIV: the stream server is ready again; starting the stream again");
+                        final Intent again = new Intent(getIntent());
+                        again.putExtra(EXTRA_DSXIV_RETRY, tries + 1);
+                        again.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        final android.content.Context app = getApplicationContext();
+                        finish();
+                        // Game is single-task: start the new one once this one is gone
+                        final Handler h = new Handler(android.os.Looper.getMainLooper());
+                        h.postDelayed(new Runnable() {
+                            int waits;
+
+                            @Override
+                            public void run() {
+                                if (dsxivAlive && waits++ < 20) {
+                                    h.postDelayed(this, 250);
+                                    return;
+                                }
+                                app.startActivity(again);
+                            }
+                        }, 500);
+                    }
+                });
+            }
+        }, "DSXIV-retry").start();
     }
 
     /**
