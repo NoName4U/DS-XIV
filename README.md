@@ -146,16 +146,22 @@ Update both together: each release has both programs with the same version numbe
 
 The gear on the home screen (or **Y** on a controller).
 
-| Setting | What it does |
-|---|---|
-| DS-XIV Desktop | Pairs with DS-XIV Desktop with a code, and lists the paired PCs, each with Unpair. |
-| Play anywhere | Sets up the built-in Tailscale connection for away from home. |
-| PC monitor | Which of the PC's monitors to stream. |
-| Start FFXIV by itself | Starts FFXIV when you open the PC. Only once per app launch, so quitting a stream returns to the list. |
-| Show the companion | On the second screen, or the side panel on one screen. The side panel's Monitor, Keyboard and End work either way. |
-| Game on the second screen | Swaps the screens (two screens only). The Swap button does the same. |
-| Stream: quality | Resolution, frame rate and bitrate. |
-| Stream: controls and advanced | Moonlight's full settings, plus the companion's port (default `11436`) and address (empty = the PC you stream from). |
+| Section | Setting | What it does |
+|---|---|---|
+| PCs | Paired PCs | Pairs with DS-XIV Desktop with a code, and lists the paired PCs, each with Unpair. |
+| PCs | Play anywhere | Sets up the built-in Tailscale connection for away from home. |
+| PCs | PC monitor | Which of the PC's monitors to stream. |
+| PCs | Start FFXIV by itself | Starts FFXIV when you open the PC. Only once per app launch, so quitting a stream returns to the list. |
+| Video and audio | Video | Resolution, frame rate, bitrate, codec, HDR, frame pacing, the stats overlay. |
+| Video and audio | Audio | Stereo or surround, and whether the PC plays sound too. |
+| Controls | Controller | Deadzone, button layout, rumble, mouse from the controller, motion, USB controllers. |
+| Controls | Touch and mouse | Touchscreen as a trackpad, mouse buttons, on-screen controls. |
+| Companion | Show the companion | On the second screen, or the side panel on one screen. The side panel's Monitor, Keyboard and End work either way. |
+| Companion | Game on the second screen | Swaps the screens (two screens only). The Swap button does the same. |
+| Companion | Connection | The XIV Duo plugin's address (empty = the PC you stream from) and port (default `11436`). |
+| App | Updates | Shows the version and checks GitHub for a newer one. |
+| App | Language and display | Language, picture-in-picture, warning messages, small box art. |
+| App | Every setting | All the video, audio, control, companion and app settings in one list. |
 
 ## How it works
 

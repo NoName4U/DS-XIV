@@ -32,8 +32,8 @@ import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamSettings;
 
 /**
- * DS-XIV's own settings, grouped in cards: DS-XIV, the companion and the stream. Moonlight's full list of settings
- * is still one tap away ("Controls and advanced").
+ * DS-XIV's settings, grouped in cards: PCs, video and audio, controls, the companion and the app. Each "Change" opens
+ * only its part of Moonlight's settings (StreamSettings pages); "Every setting" opens all of them.
  */
 public class SettingsActivity extends Activity {
     private LinearLayout list;
@@ -72,16 +72,16 @@ public class SettingsActivity extends Activity {
         header.addView(Ui.title(c, "Settings", 28));
         list.addView(header, Ui.fillWidth());
 
-        // ---- DS-XIV
+        // ---- PCs: pairing, away from home, which monitor, starting FFXIV
         final DesktopLink link = new DesktopLink(c);
-        LinearLayout ds = section(c, "DS-XIV");
+        LinearLayout pcs = section(c, "PCs");
         java.util.List<DesktopLink.PairedPc> paired = link.pairedPcs();
         StringBuilder names = new StringBuilder();
         for (DesktopLink.PairedPc p : paired) {
             names.append(names.length() == 0 ? "" : ", ").append(p.name);
         }
-        item(c, ds, "DS-XIV Desktop", paired.isEmpty() ? "Not paired · pair with the 6-digit code"
-                        : "Paired with " + names + " · pair another PC or unpair",
+        item(c, pcs, "Paired PCs", paired.isEmpty() ? "Not paired · pair with the 6-digit code DS-XIV Desktop shows"
+                        : names + " · pair another PC or unpair",
                 paired.isEmpty() ? Ui.WARN : Ui.GOOD_TEXT, "Manage", new Runnable() {
                     @Override
                     public void run() {
@@ -89,13 +89,13 @@ public class SettingsActivity extends Activity {
                     }
                 });
         String[] any = HomeScreen.anywhereStatus(c);
-        item(c, ds, "Play anywhere", any[0], HomeScreen.color(any[1]), "Open", new Runnable() {
+        item(c, pcs, "Play anywhere", any[0], HomeScreen.color(any[1]), "Open", new Runnable() {
             @Override
             public void run() {
                 startActivity(new Intent(SettingsActivity.this, AnywhereActivity.class));
             }
         });
-        item(c, ds, "PC monitor", "Which of the PC's monitors to stream", Ui.MUTED, "Pick", new Runnable() {
+        item(c, pcs, "PC monitor", "Which of the PC's monitors to stream", Ui.MUTED, "Pick", new Runnable() {
             @Override
             public void run() {
                 MonitorPicker.showFromSettings(SettingsActivity.this);
@@ -103,14 +103,31 @@ public class SettingsActivity extends Activity {
         });
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(c);
         String auto = CompanionConfig.read(c).autoStartApp;
-        toggle(c, ds, "Start FFXIV by itself", "When you open the PC, " + CompanionConfig.DEFAULT_AUTOSTART_APP + " starts",
+        toggle(c, pcs, "Start FFXIV by itself", "When you open the PC, " + CompanionConfig.DEFAULT_AUTOSTART_APP + " starts",
                 !TextUtils.isEmpty(auto), new CompoundButton.OnCheckedChangeListener() {
                     @Override
                     public void onCheckedChanged(CompoundButton b, boolean on) {
                         prefs.edit().putString(CompanionConfig.KEY_AUTOSTART_APP, on ? CompanionConfig.DEFAULT_AUTOSTART_APP : "").apply();
                     }
                 });
-        end(ds);
+        end(pcs);
+
+        // ---- video and audio
+        LinearLayout av = section(c, "Video and audio");
+        PreferenceConfiguration pc = PreferenceConfiguration.readPreferences(c);
+        String codec = pc.videoFormat == PreferenceConfiguration.FormatOption.FORCE_H264 ? "H.264"
+                : pc.videoFormat == PreferenceConfiguration.FormatOption.FORCE_HEVC ? "HEVC"
+                : pc.videoFormat == PreferenceConfiguration.FormatOption.FORCE_AV1 ? "AV1" : "codec auto";
+        item(c, av, "Video", pc.height + "p · " + pc.fps + " fps · " + Math.round(pc.bitrate / 1000f) + " Mbps · " + codec,
+                Ui.MUTED, "Change", page(StreamSettings.PAGE_VIDEO));
+        item(c, av, "Audio", "Speakers, and whether the PC plays sound too", Ui.MUTED, "Change", page(StreamSettings.PAGE_AUDIO));
+        end(av);
+
+        // ---- controls
+        LinearLayout controls = section(c, "Controls");
+        item(c, controls, "Controller", "Deadzone, button layout, rumble, motion", Ui.MUTED, "Change", page(StreamSettings.PAGE_CONTROLLER));
+        item(c, controls, "Touch and mouse", "Touchscreen as a trackpad, on-screen controls", Ui.MUTED, "Change", page(StreamSettings.PAGE_TOUCH));
+        end(controls);
 
         // ---- the companion
         LinearLayout comp = section(c, "Companion");
@@ -130,32 +147,21 @@ public class SettingsActivity extends Activity {
                         }
                     });
         }
+        item(c, comp, "Connection", "The XIV Duo plugin's address and port (empty: the PC you stream from)", Ui.MUTED, "Change",
+                page(StreamSettings.PAGE_COMPANION));
         end(comp);
 
-        // ---- the stream
-        LinearLayout stream = section(c, "Stream");
-        PreferenceConfiguration pc = PreferenceConfiguration.readPreferences(c);
-        Runnable moonlight = new Runnable() {
-            @Override
-            public void run() {
-                startActivity(new Intent(SettingsActivity.this, StreamSettings.class));
-            }
-        };
-        item(c, stream, "Quality", pc.height + "p · " + pc.fps + " fps · " + Math.round(pc.bitrate / 1000f) + " Mbps",
-                Ui.MUTED, "Change", moonlight);
-        item(c, stream, "Controls and advanced", "Every stream setting: controller, touch, audio, video", Ui.MUTED, "Open", moonlight);
-        end(stream);
-
-        // ---- about
-        LinearLayout about = section(c, "About");
-        item(c, about, "DS-XIV " + AppUpdater.installedVersion(c), "Check for a newer version on GitHub", Ui.MUTED, "Check",
+        // ---- the app itself
+        LinearLayout app = section(c, "App");
+        item(c, app, "Updates", "This is DS-XIV " + AppUpdater.installedVersion(c) + " · check GitHub for a newer one", Ui.MUTED, "Check",
                 new Runnable() {
                     @Override
                     public void run() {
                         AppUpdater.check(SettingsActivity.this, true);
                     }
                 });
-        item(c, about, "Setup guide", "How to set up the PC and this device", Ui.MUTED, "Open", new Runnable() {
+        item(c, app, "Language and display", "Language, picture-in-picture, warnings", Ui.MUTED, "Change", page(StreamSettings.PAGE_APP));
+        item(c, app, "Setup guide", "How to set up the PC and this device", Ui.MUTED, "Open", new Runnable() {
             @Override
             public void run() {
                 try {
@@ -164,7 +170,8 @@ public class SettingsActivity extends Activity {
                 }
             }
         });
-        end(about);
+        item(c, app, "Every setting", "All of the above in one list", Ui.MUTED, "Open", page(null));
+        end(app);
 
         scroll.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         if (wide) {
@@ -178,6 +185,20 @@ public class SettingsActivity extends Activity {
         } else {
             setContentView(scroll);
         }
+    }
+
+    /** opens one page of the stream settings (null: all of them) */
+    private Runnable page(final String which) {
+        return new Runnable() {
+            @Override
+            public void run() {
+                Intent i = new Intent(SettingsActivity.this, StreamSettings.class);
+                if (which != null) {
+                    i.putExtra(StreamSettings.EXTRA_PAGE, which);
+                }
+                startActivity(i);
+            }
+        };
     }
 
     private LinearLayout section(Context c, String name) {

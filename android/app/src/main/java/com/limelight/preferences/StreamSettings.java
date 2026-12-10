@@ -39,6 +39,14 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 
 public class StreamSettings extends Activity {
+    /** DS-XIV: which settings to show (one of the PAGE_ values; none: all of them) */
+    public static final String EXTRA_PAGE = "dsxiv_page";
+    public static final String PAGE_VIDEO = "video";
+    public static final String PAGE_AUDIO = "audio";
+    public static final String PAGE_CONTROLLER = "controller";
+    public static final String PAGE_TOUCH = "touch";
+    public static final String PAGE_COMPANION = "companion";
+    public static final String PAGE_APP = "app";
     private PreferenceConfiguration previousPrefs;
     private int previousDisplayPixelCount;
 
@@ -248,6 +256,99 @@ public class StreamSettings extends Activity {
             // Update the preference with the new list
             pref.setEntries(entries);
             pref.setEntryValues(entryValues);
+        }
+
+        /**
+         * DS-XIV: regroups Moonlight's one long list into the DS-XIV Settings screen's pages. Each page is a list of groups:
+         * a title, then the keys in it. A setting that depends on another (like the vibration strength) stays in its group,
+         * after it. Keys this device doesn't have (removed above) are skipped.
+         */
+        private void showPage(String page) {
+            String[][] groups = pageGroups(page);
+            PreferenceScreen screen = getPreferenceScreen();
+            java.util.Map<String, Preference> found = new java.util.HashMap<String, Preference>();
+            for (String[] g : groups) {
+                for (int i = 1; i < g.length; i++) {
+                    Preference p = findPreference(g[i]);
+                    if (p != null) {
+                        found.put(g[i], p);
+                    }
+                }
+            }
+            // take every setting out of its old group first: a setting can be in one group at a time
+            for (int i = 0; i < screen.getPreferenceCount(); i++) {
+                Preference old = screen.getPreference(i);
+                if (old instanceof android.preference.PreferenceGroup) {
+                    ((android.preference.PreferenceGroup) old).removeAll();
+                }
+            }
+            screen.removeAll();
+            for (String[] g : groups) {
+                PreferenceCategory cat = null;
+                for (int i = 1; i < g.length; i++) {
+                    Preference p = found.get(g[i]);
+                    if (p == null) {
+                        continue;
+                    }
+                    if (cat == null) {
+                        cat = new PreferenceCategory(getActivity());
+                        cat.setTitle(g[0]);
+                        screen.addPreference(cat);
+                    }
+                    p.setOrder(Preference.DEFAULT_ORDER);
+                    cat.addPreference(p);
+                }
+            }
+        }
+
+        static String[][] pageGroups(String page) {
+            String[][] video = {
+                    {"Video", PreferenceConfiguration.RESOLUTION_PREF_STRING, PreferenceConfiguration.FPS_PREF_STRING,
+                            PreferenceConfiguration.BITRATE_PREF_STRING, "video_format", "checkbox_enable_hdr", "checkbox_full_range"},
+                    {"Smoothness", "frame_pacing", PreferenceConfiguration.UNLOCK_FPS_STRING, "checkbox_reduce_refresh_rate"},
+                    {"Picture", "checkbox_stretch_video", "checkbox_enable_sops"},
+                    {"Stats", "checkbox_enable_perf_overlay", "checkbox_enable_post_stream_toast"},
+            };
+            String[][] audio = {
+                    {"Audio", "list_audio_config", "checkbox_host_audio", "checkbox_enable_audiofx"},
+            };
+            String[][] controller = {
+                    {"Controller", "seekbar_deadzone", "checkbox_flip_face_buttons", "checkbox_multi_controller"},
+                    {"Rumble", "checkbox_vibrate_fallback", "seekbar_vibrate_fallback_strength"},
+                    {"Mouse from the controller", "checkbox_mouse_emulation", "analog_scrolling", "checkbox_gamepad_touchpad_as_mouse"},
+                    {"Motion", "checkbox_gamepad_motion_sensors", "checkbox_gamepad_motion_fallback"},
+                    {"USB controllers", "checkbox_usb_driver", "checkbox_usb_bind_all"},
+            };
+            String[][] touch = {
+                    {"Touch and mouse", "checkbox_touchscreen_trackpad", "checkbox_absolute_mouse_mode", "checkbox_mouse_nav_buttons"},
+                    {"On-screen controls", "checkbox_show_onscreen_controls", "checkbox_vibrate_osc", "checkbox_only_show_L3R3",
+                            "checkbox_show_guide_button", "seekbar_osc_opacity", "osc_reset"},
+            };
+            String[][] companion = {
+                    {"Companion connection", "dsxiv_companion_host", "dsxiv_companion_port"},
+            };
+            String[][] app = {
+                    {"App", "list_languages", "checkbox_enable_pip", "checkbox_disable_warnings", "checkbox_small_icon_mode"},
+            };
+            if (PAGE_VIDEO.equals(page)) {
+                return video;
+            } else if (PAGE_AUDIO.equals(page)) {
+                return audio;
+            } else if (PAGE_CONTROLLER.equals(page)) {
+                return controller;
+            } else if (PAGE_TOUCH.equals(page)) {
+                return touch;
+            } else if (PAGE_COMPANION.equals(page)) {
+                return companion;
+            } else if (PAGE_APP.equals(page)) {
+                return app;
+            }
+            // every setting, grouped the same way
+            java.util.List<String[]> all = new java.util.ArrayList<String[]>();
+            for (String[][] part : new String[][][]{video, audio, controller, touch, companion, app}) {
+                java.util.Collections.addAll(all, part);
+            }
+            return all.toArray(new String[0][]);
         }
 
         private void resetBitrateToDefault(SharedPreferences prefs, String res, String fps) {
@@ -718,6 +819,9 @@ public class StreamSettings extends Activity {
                     return true;
                 }
             });
+
+            // DS-XIV: show only the part of the settings the DS-XIV Settings screen opened, in its own groups
+            showPage(getActivity().getIntent().getStringExtra(EXTRA_PAGE));
         }
     }
 }
