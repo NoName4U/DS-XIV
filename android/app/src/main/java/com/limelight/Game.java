@@ -680,6 +680,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // DS-XIV: the companion on the second screen (or a side panel on one screen)
         dsxivHost = host;
+        // this PC's own DS-XIV pairing, when the device paired with several PCs
+        new DesktopLink(this).useFor(host, pcName);
         applyDesktopCodecPreference(host);
         companionScreens = new CompanionScreens(this, streamView, host, new Runnable() {
             @Override

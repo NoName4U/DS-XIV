@@ -2,6 +2,15 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.13] - 2026-12-10
+
+### On the handheld
+- **Fixed: FFXIV didn't start on one PC after pairing with another.** The app kept the DS-XIV pairing of only one PC, so pairing with a second PC (a Steam Deck, say) replaced the first one's. Streaming the first PC then showed only its desktop: the app asked it to start FFXIV with the other PC's pairing, and it said no. The app now keeps a pairing for each PC and uses the right one for the PC you stream. Pair once more with any PC whose pairing was replaced (Settings → DS-XIV companion → pair with a code); after that, each PC keeps its own.
+- Unpairing or deleting one PC forgets only that PC's pairing.
+
+### DS-XIV Desktop
+- No changes, only the version number.
+
 ## [0.8.12] - 2026-12-10
 
 ### DS-XIV Desktop

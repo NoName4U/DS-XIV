@@ -30,14 +30,93 @@ public final class DesktopLink {
     public static final int BRIDGE_PORT = 11438;
     public static final int DISCOVERY_PORT = 11439;
     private static final String PREFS = "dsxiv_desktop";
+    /** every PC this device paired with: a copy of PREFS for each, by its simplified name */
+    private static final String SAVED_PCS = "dsxiv_desktop_pcs";
     private static final int TIMEOUT_MS = 6000;
 
     private final SharedPreferences prefs;
+    private final SharedPreferences saved;
     private final Context app;
 
     public DesktopLink(Context context) {
         app = context.getApplicationContext();
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        saved = app.getSharedPreferences(SAVED_PCS, Context.MODE_PRIVATE);
+        // from before several PCs: keep the paired one
+        if (isPaired() && !pcName().isEmpty() && !saved.contains(simple(pcName()))) {
+            remember();
+        }
+    }
+
+    // ---- several PCs: PREFS holds the one in use; SAVED_PCS a copy of each ----
+
+    /** Copies the PC in use to the saved PCs. */
+    private void remember() {
+        String key = simple(pcName());
+        if (!isPaired() || key.isEmpty()) {
+            return;
+        }
+        JSONObject o = new JSONObject();
+        try {
+            for (java.util.Map.Entry<String, ?> en : prefs.getAll().entrySet()) {
+                o.put(en.getKey(), en.getValue());
+            }
+        } catch (JSONException ignored) {
+        }
+        saved.edit().putString(key, o.toString()).apply();
+    }
+
+    /**
+     * Before streaming a PC: makes it the PC in use if this device paired with it (by its name or address), so the
+     * stream's companion, monitors and "start FFXIV" talk to it with its own pairing. Pairing with a second PC no longer
+     * replaces the first (before 0.8.13, the Steam Deck's pairing replaced the Windows PC's, and FFXIV didn't start there).
+     * True if the PC is paired.
+     */
+    public boolean useFor(String host, String name) {
+        // by name first, then the home address, then the internet address (PCs at one home share that one)
+        for (int how = 0; how < 3; how++) {
+            if (isPaired() && matches(how, prefs.getString("pcName", ""), prefs.getString("lan", ""), prefs.getString("public", ""), host, name)) {
+                return true;
+            }
+            for (java.util.Map.Entry<String, ?> en : saved.getAll().entrySet()) {
+                try {
+                    JSONObject o = new JSONObject(String.valueOf(en.getValue()));
+                    if (o.optString("token", "").isEmpty()
+                            || !matches(how, o.optString("pcName", ""), o.optString("lan", ""), o.optString("public", ""), host, name)) {
+                        continue;
+                    }
+                    SharedPreferences.Editor e = prefs.edit().clear();
+                    java.util.Iterator<String> keys = o.keys();
+                    while (keys.hasNext()) {
+                        String k = keys.next();
+                        Object v = o.get(k);
+                        if (v instanceof Boolean) {
+                            e.putBoolean(k, (Boolean) v);
+                        } else if (v instanceof Integer) {
+                            e.putInt(k, (Integer) v);
+                        } else if (v instanceof Long) {
+                            e.putLong(k, (Long) v);
+                        } else {
+                            e.putString(k, String.valueOf(v));
+                        }
+                    }
+                    e.apply();
+                    return true;
+                } catch (JSONException ignored) {
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean matches(int how, String pcName, String lan, String pub, String host, String name) {
+        if (how == 0) {
+            return name != null && !simple(name).isEmpty() && simple(name).equals(simple(pcName));
+        }
+        if (host == null || host.isEmpty() || Anywhere.LOCAL.equals(host)) {
+            return false;
+        }
+        return how == 1 ? host.equals(lan) : host.equals(pub);
     }
 
     // ---- what's saved after pairing ----
@@ -87,7 +166,12 @@ public final class DesktopLink {
         return prefs.getInt("sunshinePort", 0);
     }
 
+    /** Forgets the PC in use (other paired PCs stay). */
     public void forget() {
+        String key = simple(pcName());
+        if (!key.isEmpty()) {
+            saved.edit().remove(key).apply();
+        }
         prefs.edit().clear().apply();
     }
 
@@ -111,34 +195,35 @@ public final class DesktopLink {
         return told;
     }
 
-    /** True if this PC (from the app's PC list) is the one DS-XIV Desktop is paired on: same name or home address. */
+    /** If this device paired with this PC (from the app's PC list), makes it the PC in use and returns true. */
     public boolean isThisPc(com.limelight.nvstream.http.ComputerDetails pc) {
-        if (!isPaired() || pc == null) {
+        if (pc == null) {
             return false;
         }
-        if (pc.name != null && !pcName().isEmpty() && simple(pc.name).equals(simple(pcName()))) {
+        if (useFor(null, pc.name)) {
             return true;
-        }
-        String lan = lanAddress();
-        if (lan.isEmpty()) {
-            return false;
         }
         for (com.limelight.nvstream.http.ComputerDetails.AddressTuple a : new com.limelight.nvstream.http.ComputerDetails.AddressTuple[]{
                 pc.localAddress, pc.remoteAddress, pc.manualAddress, pc.activeAddress}) {
-            if (a != null && lan.equals(a.address)) {
+            if (a != null && useFor(a.address, null)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static String simple(String name) {
+    static String simple(String name) {
+        if (name == null) {
+            return "";
+        }
         return name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
     void save(String token, JSONObject info, String reachedAt) {
         SharedPreferences.Editor e = prefs.edit();
         if (token != null) {
+            // a new pairing: start this PC's details afresh (the PC before it stays in the saved PCs)
+            e.clear();
             e.putString("token", token);
         }
         e.putString("pcName", info.optString("pcName", ""));
@@ -163,6 +248,7 @@ public final class DesktopLink {
             e.putString("public", pub);
         }
         e.apply();
+        remember();
     }
 
     public static String deviceName() {
