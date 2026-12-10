@@ -187,11 +187,17 @@ namespace DsxivDesktop
         static readonly int[] TcpOffsets = { -5, 0, 1, 21 };
         static readonly int[] UdpOffsets = { 9, 10, 11 };
 
-        public static int Pick(int sticky)
+        /// <summary>
+        /// The base port: the one this PC used before if it's still free (the handhelds paired with it know it), else the
+        /// first free candidate, skipping <paramref name="avoid"/> (other DS-XIV PCs' ports on this network) when it can.
+        /// </summary>
+        public static int Pick(int sticky, ICollection<int> avoid = null)
         {
             var order = new List<int>();
             if (sticky > 0) order.Add(sticky);
-            order.AddRange(Candidates.Where(c => c != sticky));
+            var rest = Candidates.Where(c => c != sticky).ToList();
+            if (avoid != null && avoid.Count > 0) rest = rest.Where(c => !avoid.Contains(c)).Concat(rest.Where(avoid.Contains)).ToList();
+            order.AddRange(rest);
             foreach (var b in order)
                 if (TcpOffsets.All(o => TcpFree(b + o)) && UdpOffsets.All(o => UdpFree(b + o))) return b;
             return sticky > 0 ? sticky : Candidates[0];

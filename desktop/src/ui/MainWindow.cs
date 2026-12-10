@@ -562,6 +562,7 @@ namespace DsxivDesktop.Ui
         StackPanel pathRow;
         NumericUpDown closeAfter;
         ToggleSwitch startBox, upnpBox, updatesBox;
+        TextBlock upnpClash;
         List<string> screenIds = new List<string>();
         string screenKey;
         StatusLine lxSunshine, lxPad, lxCapture, lxFirewall;
@@ -614,7 +615,8 @@ namespace DsxivDesktop.Ui
             page.Children.Add(Card(T("THIS COMPUTER", "label"),
                 SettingRow("Start DS-XIV Desktop with " + Platform.Name, "It starts in the " + (Platform.IsWindows ? "tray" : "background") + ", ready for the handheld.", startBox),
                 Divider(),
-                SettingRow("Ask the router to open DS-XIV's ports (UPnP)", "Another way to play away from home. Not needed with Play anywhere.", upnpBox)));
+                SettingRow("Ask the router to open DS-XIV's ports (UPnP)", "Another way to play away from home. Not needed with Play anywhere.", upnpBox),
+                upnpClash = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = R("Warn"), IsVisible = false, Margin = new Thickness(0, 4, 0, 0) }));
 
             if (Platform.IsLinux)
             {
@@ -815,6 +817,12 @@ namespace DsxivDesktop.Ui
         void RefreshSettings()
         {
             RefreshScreens(force: false);
+            var clash = core.UpnpClash;
+            upnpClash.IsVisible = clash != null;
+            if (clash != null)
+                upnpClash.Text = clash + " on this network also has DS-XIV's UPnP on. The router opens each port for one PC only, "
+                    + "so away from home only one of them answers. Use Play anywhere instead (it works for every PC), "
+                    + "or turn this off on one of them. At home both work either way.";
             if (!Platform.IsLinux) return;
             var sun = core.Sunshine;
             bool have = sun != null && sun.Available;

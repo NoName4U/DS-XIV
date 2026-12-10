@@ -159,6 +159,8 @@ namespace DsxivDesktop
     public sealed class DiscoveryResponder : IDisposable
     {
         public const int Port = 11439;
+        public static Func<int> SunshinePort;
+        public static Func<bool> Upnp;
         UdpClient udp;
         volatile bool stopped;
 
@@ -188,6 +190,9 @@ namespace DsxivDesktop
                         ["app"] = "dsxiv-desktop",
                         ["pcName"] = Environment.MachineName,
                         ["port"] = BridgeServer.Port,
+                        // for other DS-XIV PCs on this network (LanPeers): their stream ports, and whether UPnP is on
+                        ["sunshinePort"] = SunshinePort?.Invoke() ?? 0,
+                        ["upnp"] = Upnp?.Invoke() ?? false,
                     }));
                     await udp.SendAsync(reply, reply.Length, r.RemoteEndPoint).ConfigureAwait(false);
                 }
@@ -200,6 +205,63 @@ namespace DsxivDesktop
         {
             stopped = true;
             try { udp?.Close(); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>Other DS-XIV PCs on the home network, found with the same broadcast the app uses.</summary>
+    public static class LanPeers
+    {
+        public sealed class Peer
+        {
+            public string Name, Address;
+            public int SunshinePort;
+            public bool Upnp;
+        }
+
+        public static async Task<List<Peer>> Find(int waitMs)
+        {
+            var found = new Dictionary<string, Peer>();
+            try
+            {
+                using (var udp = new UdpClient(new IPEndPoint(IPAddress.Any, 0)) { EnableBroadcast = true })
+                {
+                    var ask = Encoding.ASCII.GetBytes("DSXIV-DISCOVER");
+                    var targets = new List<IPAddress> { IPAddress.Broadcast };
+                    foreach (var a in NetInfo.LanAddresses())
+                    {
+                        var parts = a.Split('.');
+                        if (parts.Length == 4 && IPAddress.TryParse(parts[0] + "." + parts[1] + "." + parts[2] + ".255", out var b)) targets.Add(b);
+                    }
+                    foreach (var t in targets)
+                        try { await udp.SendAsync(ask, ask.Length, new IPEndPoint(t, DiscoveryResponder.Port)).ConfigureAwait(false); } catch (Exception) { }
+                    var until = DateTime.UtcNow.AddMilliseconds(waitMs);
+                    while (true)
+                    {
+                        var left = until - DateTime.UtcNow;
+                        if (left <= TimeSpan.Zero) break;
+                        var recv = udp.ReceiveAsync();
+                        if (await Task.WhenAny(recv, Task.Delay(left)).ConfigureAwait(false) != recv) break;
+                        var r = recv.Result;
+                        try
+                        {
+                            var o = Json.Parse(Encoding.UTF8.GetString(r.Buffer)) as Dictionary<string, object>;
+                            if (o == null || !"dsxiv-desktop".Equals(o.GetValueOrDefault("app") as string)) continue;
+                            var name = o.GetValueOrDefault("pcName") as string ?? "";
+                            if (string.Equals(name, Environment.MachineName, StringComparison.OrdinalIgnoreCase)) continue; // this PC
+                            found[name] = new Peer
+                            {
+                                Name = name,
+                                Address = r.RemoteEndPoint.Address.ToString(),
+                                SunshinePort = Convert.ToInt32(o.GetValueOrDefault("sunshinePort") ?? 0),
+                                Upnp = o.GetValueOrDefault("upnp") is bool u && u,
+                            };
+                        }
+                        catch (Exception) { }
+                    }
+                }
+            }
+            catch (Exception e) { Log.W("lan peers: " + e.Message); }
+            return new List<Peer>(found.Values);
         }
     }
 }

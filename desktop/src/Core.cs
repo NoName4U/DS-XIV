@@ -61,8 +61,11 @@ namespace DsxivDesktop
             try { bridge.Start(); BridgeStatus = "listening on port " + BridgeServer.Port; }
             catch (Exception e) { BridgeStatus = "couldn't open port " + BridgeServer.Port + ": " + e.Message; Log.W("bridge: " + e.Message); }
 
+            DiscoveryResponder.SunshinePort = () => SunshinePort;
+            DiscoveryResponder.Upnp = () => Settings.AwayFromHome;
             discovery = new DiscoveryResponder();
             discovery.Start();
+            peerTimer = new Timer(_ => CheckUpnpPeers(), null, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(10));
 
             NewCode();
             Settings.ApplyStartWithWindows();
@@ -75,7 +78,16 @@ namespace DsxivDesktop
         {
             // a Flatpak Sunshine left running would hold the ports and push ours to other ones
             SunshineHost.KillFlatpakSunshines(Files);
-            SunshinePort = PortPlanner.Pick(Settings.SunshinePort);
+            // a new install: not the stream ports another DS-XIV PC here uses (an existing one keeps its ports: the handhelds
+            // paired with it know them)
+            List<int> others = null;
+            if (Settings.SunshinePort <= 0)
+            {
+                try { others = LanPeers.Find(800).GetAwaiter().GetResult().Select(p => p.SunshinePort).Where(p => p > 0).ToList(); }
+                catch (Exception) { }
+                if (others != null && others.Count > 0) Log.I("ports: other DS-XIV PCs here use " + string.Join(", ", others));
+            }
+            SunshinePort = PortPlanner.Pick(Settings.SunshinePort, others);
             bool save = false;
             if (SunshinePort != Settings.SunshinePort) { Settings.SunshinePort = SunshinePort; save = true; }
             if (string.IsNullOrEmpty(Settings.SunshineUser) || string.IsNullOrEmpty(Crypto.Unprotect(Settings.SunshinePassProtected)))
@@ -136,6 +148,7 @@ namespace DsxivDesktop
             {
                 if (Settings.AwayFromHome) RefreshUpnp();
                 else _ = Upnp.Remove(UpnpPorts());
+                CheckUpnpPeers();
                 ScheduleSunshineRestart();
             }
             Raise();
@@ -210,6 +223,41 @@ namespace DsxivDesktop
         {
             yield return new KeyValuePair<int, string>(BridgeServer.Port, "TCP");
             yield return new KeyValuePair<int, string>(Settings.CompanionPort, "TCP");
+        }
+
+        Timer peerTimer;
+        int checkingPeers;
+
+        /// <summary>
+        /// Another DS-XIV PC on this network that also asks the router to open its ports (UPnP), or null. The router gives
+        /// each outside port to one PC, so away from home only one of them answers (the DS-XIV link's port, 11438, is the
+        /// same on every PC). Play anywhere has no such limit.
+        /// </summary>
+        public string UpnpClash { get; private set; }
+
+        void CheckUpnpPeers()
+        {
+            if (!Settings.AwayFromHome)
+            {
+                if (UpnpClash != null) { UpnpClash = null; Raise(); }
+                return;
+            }
+            if (Interlocked.Exchange(ref checkingPeers, 1) == 1) return;
+            Task.Run(async () =>
+            {
+                try
+                {
+                    var clash = (await LanPeers.Find(1500).ConfigureAwait(false)).FirstOrDefault(p => p.Upnp);
+                    var name = Settings.AwayFromHome && clash != null ? (clash.Name == "" ? clash.Address : clash.Name) : null;
+                    if (name != UpnpClash)
+                    {
+                        if (name != null) Log.W("upnp: " + name + " (" + clash.Address + ") on this network asks the router for the same ports");
+                        UpnpClash = name;
+                        Raise();
+                    }
+                }
+                finally { Volatile.Write(ref checkingPeers, 0); }
+            });
         }
 
         void RefreshUpnp()
@@ -973,6 +1021,7 @@ namespace DsxivDesktop
             disposed = true;
             updateTimer?.Dispose();
             upnpTimer?.Dispose();
+            peerTimer?.Dispose();
             tick?.Dispose();
             bridge?.Dispose();
             discovery?.Dispose();
