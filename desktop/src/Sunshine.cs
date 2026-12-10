@@ -59,8 +59,7 @@ namespace DsxivDesktop
                 new("system_tray", "disabled"),
                 new("notify_pre_releases", "disabled"),
                 new("install_steam_audio_drivers", "disabled"),
-                // 0: Sunshine offers what the encoder can. (Linux with AMD graphics: the handheld picks H.264 itself
-                // unless the player chose a codec; see PreferH264.)
+                // 0: Sunshine offers what the encoder can; the handheld picks (see PreferH264)
                 new("hevc_mode", "0"),
                 new("av1_mode", "0"),
                 new("min_log_level", "2"),
@@ -126,30 +125,12 @@ namespace DsxivDesktop
         }
 
         /// <summary>
-        /// The handheld should stream H.264 from this PC when its codec setting is Auto: Linux with AMD graphics (the Steam
-        /// Deck), where HEVC from VA-API showed broken, blocky video on phones and H.264 was clean (reported 2026-12-09).
+        /// The handheld streams H.264 from this PC when its codec setting is Auto, if true. Was true for Linux with AMD graphics
+        /// (the Steam Deck) since 0.8.4, after blocky HEVC on a hotel connection; on home Wi-Fi with the fixed Sunshine, HEVC was
+        /// clean and felt the same as H.264 (2026-12-10), so Auto lets the handheld pick (HEVC where it can) everywhere again.
+        /// The handheld still reads this, for a PC that needs it later.
         /// </summary>
-        public static bool PreferH264 => preferH264.Value;
-        static readonly Lazy<bool> preferH264 = new(() => OperatingSystem.IsLinux() && LinuxAmdGraphics());
-
-        /// <summary>Linux: the PC's graphics are AMD (a vendor 0x1002 card and no NVIDIA one).</summary>
-        static bool LinuxAmdGraphics()
-        {
-            bool amd = false, nvidia = false;
-            try
-            {
-                foreach (var dir in Directory.GetDirectories("/sys/class/drm", "card*"))
-                {
-                    var f = Path.Combine(dir, "device", "vendor");
-                    if (!File.Exists(f)) continue;
-                    var v = File.ReadAllText(f).Trim().ToLowerInvariant();
-                    if (v == "0x1002") amd = true;
-                    else if (v == "0x10de") nvidia = true;
-                }
-            }
-            catch { }
-            return amd && !nvidia;
-        }
+        public static bool PreferH264 => false;
 
         /// <summary>
         /// Two apps. "FINAL FANTASY XIV": starting it asks DS-XIV Desktop to start the game the player's way (Steam, XIVLauncher or

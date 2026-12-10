@@ -10,7 +10,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>DSXIVDesktop</AssemblyName>
     <RootNamespace>DsxivDesktop</RootNamespace>
-    <Version>0.8.10</Version>
+    <Version>0.8.11</Version>
     <Product>DS-XIV Desktop</Product>
     <Copyright>DS-XIV contributors, GPL-3.0</Copyright>
     <ApplicationManifest>app.manifest</ApplicationManifest>

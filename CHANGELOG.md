@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.11] - 2026-12-10
+
+### DS-XIV Desktop
+- **Auto uses HEVC on the Steam Deck again.** Since 0.8.4, a handheld with its codec set to Auto picked H.264 for Linux PCs with AMD graphics, after HEVC looked blocky on a hotel connection. With the fixed Sunshine from 0.8.10, HEVC streams cleanly on home Wi-Fi and feels the same as H.264, and it gives a sharper picture at the same bitrate. Choosing H.264 in the handheld's settings still works as before.
+
+### On the handheld
+- No changes, only the version number. It follows DS-XIV Desktop's choice from the next stream.
+
 ## [0.8.10] - 2026-12-09
 
 ### DS-XIV Desktop on Linux
