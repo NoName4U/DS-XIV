@@ -51,6 +51,7 @@ namespace DsxivDesktop
             Game = new Game(() => Settings);
             Game.Changed += Raise;
             Game.Ended += RestartSunshineAfterStream;
+            Game.Ended += () => { if (restartAfterThisStream) ScheduleSunshineRestart(); };
 
             StartSunshine();
             Tunnel.Changed += Raise;
@@ -133,12 +134,56 @@ namespace DsxivDesktop
             Settings.ApplyStartWithWindows();
             if (restartSunshine)
             {
-                Sunshine.Stop();
-                Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
-                Sunshine.Start();
                 if (Settings.AwayFromHome) RefreshUpnp();
                 else _ = Upnp.Remove(UpnpPorts());
+                ScheduleSunshineRestart();
             }
+            Raise();
+        }
+
+        int settingsRestart;
+        volatile bool restartAfterThisStream;
+
+        /// <summary>the stream server restarts with new settings once the stream ends</summary>
+        public bool SunshineRestartPending => restartAfterThisStream;
+
+        /// <summary>
+        /// Restarts Sunshine with changed settings: 3 s after the last change (quick flips make one restart, or none if they
+        /// end where they started), and never under a stream (then once it ends). Five quick UPnP flips restarted Sunshine five
+        /// times, and a stream starting in between failed ("error 0", 2026-12-10).
+        /// </summary>
+        void ScheduleSunshineRestart()
+        {
+            int mine = Interlocked.Increment(ref settingsRestart);
+            Task.Run(async () =>
+            {
+                await Task.Delay(3000).ConfigureAwait(false);
+                if (mine != Volatile.Read(ref settingsRestart) || disposed) return;
+                ApplySunshineSettings();
+            });
+        }
+
+        void ApplySunshineSettings()
+        {
+            if (Game.Streaming)
+            {
+                if (!restartAfterThisStream) Log.I("sunshine: new settings apply when the stream ends");
+                restartAfterThisStream = true;
+                Raise();
+                return;
+            }
+            restartAfterThisStream = false;
+            var conf = Files.ConfText(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
+            if (Sunshine.Running && conf == Sunshine.StartedConf)
+            {
+                Log.I("sunshine: settings are back as it runs with: no restart");
+                Raise();
+                return;
+            }
+            Log.I("sunshine: restarting with the new settings");
+            Sunshine.Stop();
+            Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
+            Sunshine.Start();
             Raise();
         }
 

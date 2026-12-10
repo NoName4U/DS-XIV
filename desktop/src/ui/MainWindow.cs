@@ -372,7 +372,8 @@ namespace DsxivDesktop.Ui
                 capture != null ? "Can't capture the screen: fix it in Settings → Linux setup."
                 : update ? "Sunshine needs an update for streams to start reliably: Settings → Linux setup → Update Sunshine."
                 : sun != null && !sun.Available ? (Platform.IsLinux ? "Sunshine isn't installed: see Settings → Linux setup." : "Sunshine's files are missing: download DS-XIV Desktop again.")
-                : "Sunshine, port " + core.SunshinePort + ": " + (sun?.Status ?? "-"));
+                : "Sunshine, port " + core.SunshinePort + ": " + (sun?.Status ?? "-")
+                    + (core.SunshineRestartPending ? " · restarts with the new settings when the stream ends" : ""));
 
             var p = Core.PadDriver;
             stPad.Set(p == "ok" ? "good" : p == "missing" ? "bad" : "warn",

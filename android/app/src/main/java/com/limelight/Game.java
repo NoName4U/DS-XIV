@@ -2774,6 +2774,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Perform a connection test if the failure could be due to a blocked port
         // This does network I/O, so don't do it on the main thread.
         final int portTestResult = MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
+        final boolean restarting = streamServerRestarting();
 
         runOnUiThread(new Runnable() {
             @Override
@@ -2781,6 +2782,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 if (spinner != null) {
                     spinner.dismiss();
                     spinner = null;
+                }
+
+                if (!displayedFailureDialog && restarting) {
+                    displayedFailureDialog = true;
+                    LimeLog.severe(stage + " failed: " + errorCode + " (the PC's stream server is restarting)");
+                    Dialog.displayDialog(Game.this, getResources().getString(R.string.conn_error_title),
+                            "The PC's stream server is restarting (a setting changed, or it just started). Try again in a few seconds.", true);
+                    return;
                 }
 
                 if (!displayedFailureDialog) {
@@ -2807,6 +2816,26 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
             }
         });
+    }
+
+    /**
+     * DS-XIV: asks DS-XIV Desktop whether its stream server (Sunshine) is restarting, so a failed start can say so instead of
+     * "error 0" (a setting changed on the PC restarts it, which takes up to half a minute). Network I/O: not on the main thread.
+     */
+    private boolean streamServerRestarting() {
+        if (dsxivHost == null) {
+            return false;
+        }
+        try {
+            DesktopLink link = new DesktopLink(this);
+            if (!link.isPaired()) {
+                return false;
+            }
+            org.json.JSONObject st = link.status(dsxivHost);
+            return st.has("streamReady") && !st.optBoolean("streamReady", true);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @Override

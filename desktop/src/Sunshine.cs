@@ -46,6 +46,13 @@ namespace DsxivDesktop
         {
             Directory.CreateDirectory(DataDir);
             DedupePairedDevices();
+            File.WriteAllText(Conf, ConfText(basePort, upnp, display), new UTF8Encoding(false));
+            File.WriteAllText(Apps, AppsJson(), new UTF8Encoding(false));
+        }
+
+        /// <summary>sunshine.conf's text for these settings (what Write writes)</summary>
+        public string ConfText(int basePort, bool upnp, string display = null)
+        {
             usesPortal = false;
             var kv = new List<KeyValuePair<string, string>>
             {
@@ -87,8 +94,7 @@ namespace DsxivDesktop
             if (OperatingSystem.IsLinux()) kv.Add(new("encoder", "vaapi"));
             var sb = new StringBuilder("# Written by DS-XIV Desktop. Edits are replaced at the next start.\n");
             foreach (var p in kv) sb.Append(p.Key).Append(" = ").Append(p.Value).Append('\n');
-            File.WriteAllText(Conf, sb.ToString(), new UTF8Encoding(false));
-            File.WriteAllText(Apps, AppsJson(), new UTF8Encoding(false));
+            return sb.ToString();
         }
 
         /// <summary>
@@ -401,6 +407,7 @@ namespace DsxivDesktop
                 StopLeftover();
                 try
                 {
+                    try { StartedConf = File.ReadAllText(files.Conf); } catch (Exception) { StartedConf = null; }
                     var p = new Process { StartInfo = Psi("\"" + files.Conf + "\""), EnableRaisingEvents = true };
                     p.OutputDataReceived += (s, e) => { };
                     p.ErrorDataReceived += (s, e) => { };
@@ -441,6 +448,9 @@ namespace DsxivDesktop
 
         /// <summary>Sunshine reached "ready" (its servers started): the next stop is not a crash loop</summary>
         public void MarkHealthy() { lock (gate) crashes = 0; }
+
+        /// <summary>the config text Sunshine was last started with (to skip a restart when the settings came back to it)</summary>
+        public string StartedConf { get; private set; }
 
         public void Stop()
         {

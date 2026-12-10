@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.15] - 2026-12-10
+
+### DS-XIV Desktop
+- **Settings that restart the stream server no longer get in the way of a stream.** After a change like the UPnP switch, DS-XIV Desktop waits 3 seconds: quick flips make one restart, and none if you end where you started. If a stream is running, the restart waits until it ends (Home says "restarts with the new settings when the stream ends"). Before, five quick flips restarted Sunshine five times, and a stream starting in between failed with "error 0".
+
+### On the handheld
+- **A clearer message while the PC's stream server restarts.** If a stream fails to start because Sunshine is restarting on the PC, the app now says so ("Try again in a few seconds") instead of "Failed to start (error 0)" and a list of ports.
+
 ## [0.8.14] - 2026-12-10
 
 ### On the handheld
