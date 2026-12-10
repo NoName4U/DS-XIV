@@ -53,6 +53,50 @@ public class StreamSettings extends Activity {
     // HACK for Android 9
     static DisplayCutout displayCutoutP;
 
+    /** DS-XIV: the page's title, from the DS-XIV Settings screen's row that opened it */
+    static String pageTitle(String page) {
+        if (PAGE_VIDEO.equals(page)) return "Video";
+        if (PAGE_AUDIO.equals(page)) return "Audio";
+        if (PAGE_CONTROLLER.equals(page)) return "Controller";
+        if (PAGE_TOUCH.equals(page)) return "Touch and mouse";
+        if (PAGE_COMPANION.equals(page)) return "Companion connection";
+        if (PAGE_APP.equals(page)) return "Language and display";
+        return "Every setting";
+    }
+
+    /** DS-XIV: the side margin of the header and the cards, like the DS-XIV Settings screen (centered on wide screens) */
+    static int sideMargin(Activity a) {
+        int w = a.getResources().getDisplayMetrics().widthPixels;
+        int base = com.limelight.dsxiv.ui.Ui.dp(a, com.limelight.dsxiv.ui.Screens.isTablet(a) || com.limelight.dsxiv.ui.Screens.isLandscape(a) ? 36 : 20);
+        return Math.max(base, (w - com.limelight.dsxiv.ui.Ui.dp(a, 720)) / 2 + base);
+    }
+
+    /** DS-XIV: the DS-XIV Settings screen's look: a back button and the page's title over the settings */
+    private View dsxivRoot() {
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(com.limelight.dsxiv.ui.Ui.BG));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            getWindow().setStatusBarColor(com.limelight.dsxiv.ui.Ui.BG);
+        }
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.setBackgroundColor(com.limelight.dsxiv.ui.Ui.BG);
+        android.widget.LinearLayout header = com.limelight.dsxiv.ui.Ui.row(this, 10);
+        int side = sideMargin(this);
+        header.setPadding(side, com.limelight.dsxiv.ui.Ui.dp(this, 16), side, com.limelight.dsxiv.ui.Ui.dp(this, 4));
+        header.addView(com.limelight.dsxiv.ui.Ui.iconButton(this, R.drawable.dsx_ic_chevron_left, "Back", new Runnable() {
+            @Override
+            public void run() {
+                onBackPressed();
+            }
+        }));
+        header.addView(com.limelight.dsxiv.ui.Ui.title(this, pageTitle(getIntent().getStringExtra(EXTRA_PAGE)), 28));
+        root.addView(header, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        android.widget.FrameLayout list = new android.widget.FrameLayout(this);
+        list.setId(R.id.stream_settings);
+        root.addView(list, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        return root;
+    }
+
     void reloadSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Display.Mode mode = getWindowManager().getDefaultDisplay().getMode();
@@ -71,7 +115,7 @@ public class StreamSettings extends Activity {
 
         UiHelper.setLocale(this);
 
-        setContentView(R.layout.activity_stream_settings);
+        setContentView(dsxivRoot());
 
         UiHelper.notifyNewRootView(this);
     }
@@ -284,16 +328,28 @@ public class StreamSettings extends Activity {
             }
             screen.removeAll();
             for (String[] g : groups) {
-                PreferenceCategory cat = null;
+                java.util.List<Preference> in = new java.util.ArrayList<Preference>();
                 for (int i = 1; i < g.length; i++) {
                     Preference p = found.get(g[i]);
-                    if (p == null) {
-                        continue;
+                    if (p != null) {
+                        in.add(p);
                     }
-                    if (cat == null) {
-                        cat = new PreferenceCategory(getActivity());
-                        cat.setTitle(g[0]);
-                        screen.addPreference(cat);
+                }
+                if (in.isEmpty()) {
+                    continue;
+                }
+                PreferenceCategory cat = new PreferenceCategory(getActivity());
+                cat.setTitle(g[0]);
+                cat.setLayoutResource(R.layout.dsx_pref_category);
+                screen.addPreference(cat);
+                for (int i = 0; i < in.size(); i++) {
+                    Preference p = in.get(i);
+                    // its place in the card: rounded at the card's top and bottom, a line above the rows after the first
+                    p.setLayoutResource(in.size() == 1 ? R.layout.dsx_pref_single
+                            : i == 0 ? R.layout.dsx_pref_top
+                            : i == in.size() - 1 ? R.layout.dsx_pref_bottom : R.layout.dsx_pref_mid);
+                    if (p instanceof CheckBoxPreference) {
+                        p.setWidgetLayoutResource(R.layout.dsx_pref_switch);
                     }
                     p.setOrder(Preference.DEFAULT_ORDER);
                     cat.addPreference(p);
@@ -303,17 +359,17 @@ public class StreamSettings extends Activity {
 
         static String[][] pageGroups(String page) {
             String[][] video = {
-                    {"Video", PreferenceConfiguration.RESOLUTION_PREF_STRING, PreferenceConfiguration.FPS_PREF_STRING,
+                    {"Quality", PreferenceConfiguration.RESOLUTION_PREF_STRING, PreferenceConfiguration.FPS_PREF_STRING,
                             PreferenceConfiguration.BITRATE_PREF_STRING, "video_format", "checkbox_enable_hdr", "checkbox_full_range"},
                     {"Smoothness", "frame_pacing", PreferenceConfiguration.UNLOCK_FPS_STRING, "checkbox_reduce_refresh_rate"},
                     {"Picture", "checkbox_stretch_video", "checkbox_enable_sops"},
                     {"Stats", "checkbox_enable_perf_overlay", "checkbox_enable_post_stream_toast"},
             };
             String[][] audio = {
-                    {"Audio", "list_audio_config", "checkbox_host_audio", "checkbox_enable_audiofx"},
+                    {"Sound", "list_audio_config", "checkbox_host_audio", "checkbox_enable_audiofx"},
             };
             String[][] controller = {
-                    {"Controller", "seekbar_deadzone", "checkbox_flip_face_buttons", "checkbox_multi_controller"},
+                    {"Buttons and sticks", "seekbar_deadzone", "checkbox_flip_face_buttons", "checkbox_multi_controller"},
                     {"Rumble", "checkbox_vibrate_fallback", "seekbar_vibrate_fallback_strength"},
                     {"Mouse from the controller", "checkbox_mouse_emulation", "analog_scrolling", "checkbox_gamepad_touchpad_as_mouse"},
                     {"Motion", "checkbox_gamepad_motion_sensors", "checkbox_gamepad_motion_fallback"},
@@ -325,10 +381,10 @@ public class StreamSettings extends Activity {
                             "checkbox_show_guide_button", "seekbar_osc_opacity", "osc_reset"},
             };
             String[][] companion = {
-                    {"Companion connection", "dsxiv_companion_host", "dsxiv_companion_port"},
+                    {"XIV Duo plugin", "dsxiv_companion_host", "dsxiv_companion_port"},
             };
             String[][] app = {
-                    {"App", "list_languages", "checkbox_enable_pip", "checkbox_disable_warnings", "checkbox_small_icon_mode"},
+                    {"General", "list_languages", "checkbox_enable_pip", "checkbox_disable_warnings", "checkbox_small_icon_mode"},
             };
             if (PAGE_VIDEO.equals(page)) {
                 return video;
@@ -369,6 +425,21 @@ public class StreamSettings extends Activity {
         public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
             View view = super.onCreateView(inflater, container, savedInstanceState);
             UiHelper.applyStatusBarPadding(view);
+            // DS-XIV: cards on the DS-XIV background, no lines between rows (the cards draw their own)
+            view.setBackgroundColor(com.limelight.dsxiv.ui.Ui.BG);
+            android.widget.ListView list = view.findViewById(android.R.id.list);
+            if (list != null) {
+                int side = sideMargin(getActivity());
+                list.setPadding(side, 0, side, com.limelight.dsxiv.ui.Ui.dp(getActivity(), 28));
+                list.setClipToPadding(false);
+                list.setDivider(null);
+                list.setDividerHeight(0);
+                list.setBackgroundColor(com.limelight.dsxiv.ui.Ui.BG);
+                list.setCacheColorHint(com.limelight.dsxiv.ui.Ui.BG);
+                list.setSelector(R.drawable.dsx_pref_focus);
+                list.setDrawSelectorOnTop(true);
+                list.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
+            }
             return view;
         }
 

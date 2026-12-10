@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DS-XIV: a group's caption over its card, like the Settings screen's -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/title"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="4dp"
+    android:paddingTop="22dp"
+    android:paddingBottom="8dp"
+    android:textSize="11sp"
+    android:textStyle="bold"
+    android:fontFamily="sans-serif-medium"
+    android:textAllCaps="true"
+    android:letterSpacing="0.14"
+    android:textColor="#FF8C99AA" />

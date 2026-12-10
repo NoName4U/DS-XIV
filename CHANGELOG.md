@@ -6,6 +6,7 @@ Each release's notes on GitHub come from its section here.
 
 ### On the handheld
 - **Settings, reorganized.** The Settings screen now has five sections: **PCs** (paired PCs, Play anywhere, PC monitor, start FFXIV by itself), **Video and audio**, **Controls** (controller; touch and mouse), **Companion** (show it, game on the second screen, its connection) and **App** (updates, language and display, setup guide). Each **Change** opens only its own settings, in groups (for video: Video, Smoothness, Picture, Stats). Before, almost everything was behind **Stream → Controls and advanced**, one long list that also had the updates and the DS-XIV options. **App → Every setting** still opens everything in one list, grouped the same way.
+- **The settings pages look like the Settings screen.** Each page has the same header (a back button and its title), its settings in rounded cards on the DS-XIV background, switches instead of checkboxes, and the same text styles. Before, they were Android's plain list.
 
 ## [0.9.0] - 2026-12-10
 

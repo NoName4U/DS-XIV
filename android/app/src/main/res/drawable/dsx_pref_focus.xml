@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DS-XIV: the settings list's controller focus: a bright outline (none while touching) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true"><color android:color="#00000000"/></item>
+    <item><shape android:shape="rectangle"><solid android:color="#00000000"/><stroke android:width="2dp" android:color="#FFBFE6FB"/><corners android:radius="12dp"/></shape></item>
+</selector>
