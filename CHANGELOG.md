@@ -2,6 +2,15 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.16] - 2026-12-10
+
+### DS-XIV Desktop on Windows
+- **Install driver installs the controller driver for you.** When the handheld's controls can't reach games (the ViGEmBus driver is missing), Home's **Install driver** button now downloads ViGEmBus 1.22.0, checks the download, and installs it with a progress bar; Windows asks for permission once. DS-XIV Desktop then restarts its stream server so it uses the driver (after the stream, if one is running). Before, the button only opened the driver's download page.
+- ViGEmBus is retired but still works on Windows 10 and 11, and FFXIV needs nothing more than the Xbox controller it provides. Sunshine's newer Virtual HID Driver is a paid alternative; if you license it, Sunshine uses it on its own.
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.8.15] - 2026-12-10
 
 ### DS-XIV Desktop

@@ -142,7 +142,7 @@ namespace DsxivDesktop
         }
 
         int settingsRestart;
-        volatile bool restartAfterThisStream;
+        volatile bool restartAfterThisStream, forceRestart;
 
         /// <summary>the stream server restarts with new settings once the stream ends</summary>
         public bool SunshineRestartPending => restartAfterThisStream;
@@ -174,13 +174,15 @@ namespace DsxivDesktop
             }
             restartAfterThisStream = false;
             var conf = Files.ConfText(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
-            if (Sunshine.Running && conf == Sunshine.StartedConf)
+            bool force = forceRestart;
+            forceRestart = false;
+            if (!force && Sunshine.Running && conf == Sunshine.StartedConf)
             {
                 Log.I("sunshine: settings are back as it runs with: no restart");
                 Raise();
                 return;
             }
-            Log.I("sunshine: restarting with the new settings");
+            Log.I(force ? "sunshine: restarting to pick up the controller driver" : "sunshine: restarting with the new settings");
             Sunshine.Stop();
             Files.Write(SunshinePort, Settings.AwayFromHome, Settings.StreamDisplay);
             Sunshine.Start();
@@ -222,6 +224,22 @@ namespace DsxivDesktop
 
         /// <summary>"ok", "missing" or "unknown": the virtual controller (Windows: the ViGEmBus driver; Linux: /dev/uinput)</summary>
         public static string PadDriver => Platform.ControllerStatus();
+
+        /// <summary>
+        /// Windows: installs the controller driver (ViGEmBus), then restarts Sunshine so it uses it (once the stream ends,
+        /// if one runs). Returns null, "restart" (Windows wants a restart to finish), or an error.
+        /// </summary>
+        public async Task<string> InstallControllerDriver(IProgress<string> say)
+        {
+            var res = await ControllerDriver.Install(say).ConfigureAwait(false);
+            if (res == null || res == "restart")
+            {
+                Log.I("controller: ViGEmBus installed" + (res == "restart" ? " (Windows wants a restart)" : ""));
+                forceRestart = true;
+                ScheduleSunshineRestart();
+            }
+            return res;
+        }
 
         /// <summary>Linux: the controller can be fixed from the window (a system password prompt)</summary>
         public static Task<string> FixController() => Platform.RunAsAdmin(Platform.ControllerFixScript);

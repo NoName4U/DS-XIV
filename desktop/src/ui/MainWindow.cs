@@ -270,7 +270,7 @@ namespace DsxivDesktop.Ui
             stLink = new StatusLine("DS-XIV link");
             stOtp = new StatusLine("One-time password");
             stMonitor = new StatusLine("Monitor");
-            padFix = B(Platform.IsWindows ? "Get the driver" : "Fix", FixPad, "primary");
+            padFix = B(Platform.IsWindows ? "Install driver" : "Fix", FixPad, "primary");
             linkFix = B("Fix", FixFirewall, "primary");
             linkFix.IsVisible = false;
             stLink.Actions.Children.Add(linkFix);
@@ -348,12 +348,27 @@ namespace DsxivDesktop.Ui
 
         async void FixPad()
         {
-            if (Platform.IsWindows) { Platform.Open("https://github.com/nefarius/ViGEmBus/releases/latest"); return; }
+            if (Platform.IsWindows) { InstallControllerDriver(); return; }
             padFix.IsEnabled = false;
             var err = await Core.FixController();
             padFix.IsEnabled = true;
             if (err != null) await Dialogs.Alert(this, "The controller couldn't be set up", err);
             Refresh();
+        }
+
+        /// <summary>Windows: downloads and installs ViGEmBus (Windows asks for permission once), then restarts Sunshine</summary>
+        async void InstallControllerDriver()
+        {
+            padFix.IsEnabled = false;
+            var progress = new Progress<string>(t => padFix.Content = t.Length > 40 ? "Installing..." : t);
+            var res = await core.InstallControllerDriver(progress);
+            padFix.Content = "Install driver";
+            padFix.IsEnabled = true;
+            Refresh();
+            if (res == "restart")
+                await Dialogs.Alert(this, "Controller driver installed", "Windows wants a restart to finish installing it. Restart the PC when it suits you; the handheld's controls work in game after that.");
+            else if (res != null)
+                await Dialogs.Alert(this, "The controller driver couldn't be installed", res);
         }
 
         void RefreshHome()

@@ -193,7 +193,7 @@ namespace DsxivDesktop
         }
 
         /// <summary>downloads url to target (through a .part file), checking its size and SHA-256 when known</summary>
-        static async Task Download(string url, string target, long size, string sha, IProgress<string> say)
+        internal static async Task Download(string url, string target, long size, string sha, IProgress<string> say, string what = "Sunshine")
         {
             var part = target + ".part";
             using (var http = Updater.NewClient(TimeSpan.FromMinutes(20)))
@@ -212,7 +212,7 @@ namespace DsxivDesktop
                         await dst.WriteAsync(buf, 0, n).ConfigureAwait(false);
                         done += n;
                         int pct = total > 0 ? (int)(done * 100 / total) : -1;
-                        if (pct != last && pct % 5 == 0) { last = pct; say.Report("Downloading Sunshine... " + pct + "%"); }
+                        if (pct != last && pct % 5 == 0) { last = pct; say.Report("Downloading " + what + "... " + pct + "%"); }
                     }
                 }
             }
@@ -223,7 +223,7 @@ namespace DsxivDesktop
                 using (var s = File.OpenRead(part))
                 using (var h = System.Security.Cryptography.SHA256.Create())
                     got = Convert.ToHexString(h.ComputeHash(s)).ToLowerInvariant();
-                if (got != sha) throw new Exception("The download doesn't match Sunshine's release (checksum differs). Try again.");
+                if (got != sha) throw new Exception("The download doesn't match " + what + "'s release (checksum differs). Try again.");
             }
             File.Move(part, target, true);
         }
