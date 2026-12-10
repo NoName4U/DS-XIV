@@ -11,6 +11,8 @@ namespace DsxivDesktop
         /// <summary>SHA-256 of the device's token; the token itself only lives on the device</summary>
         public string TokenHash { get; set; }
         public string Added { get; set; }
+        /// <summary>when the device last talked to DS-XIV Desktop (saved at most every half hour)</summary>
+        public string LastSeen { get; set; }
     }
 
     /// <summary>%LOCALAPPDATA%\DS-XIV\settings.json</summary>
@@ -109,18 +111,55 @@ namespace DsxivDesktop
             lock (Gate) return Devices.Any(d => Crypto.Same(d.TokenHash, h));
         }
 
-        public void AddDevice(string name, string token)
+        /// <summary>a copy of the paired devices, for showing</summary>
+        public List<PairedDevice> DeviceList() { lock (Gate) return Devices.ToList(); }
+
+        public PairedDevice DeviceFor(string token)
         {
+            if (string.IsNullOrEmpty(token)) return null;
+            var h = Crypto.Sha256(token);
+            lock (Gate) return Devices.FirstOrDefault(d => Crypto.Same(d.TokenHash, h));
+        }
+
+        /// <summary>notes that this device just talked to DS-XIV Desktop</summary>
+        public void Seen(string token)
+        {
+            var d = DeviceFor(token);
+            if (d == null) return;
+            bool save;
             lock (Gate)
             {
+                save = !DateTime.TryParse(d.LastSeen, out var last) || DateTime.Now - last > TimeSpan.FromMinutes(30);
+                d.LastSeen = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            }
+            if (save) Save();
+        }
+
+        /// <summary>A device pairing again (or another device with the same name) replaces the old entry, so the list shows
+        /// each device once: its old token stops working, as its old Sunshine pairing does (see SunshineApi.SubmitPin).</summary>
+        public void AddDevice(string name, string token)
+        {
+            name = string.IsNullOrWhiteSpace(name) ? "Device" : name.Trim();
+            lock (Gate)
+            {
+                int removed = Devices.RemoveAll(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (removed > 0) Log.I(name + " paired again: replaced its old entry");
                 Devices.Add(new PairedDevice
                 {
-                    Name = string.IsNullOrWhiteSpace(name) ? "Device" : name.Trim(),
+                    Name = name,
                     TokenHash = Crypto.Sha256(token),
                     Added = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
                 });
             }
             Save();
+        }
+
+        public bool ForgetDevice(PairedDevice device)
+        {
+            bool removed;
+            lock (Gate) removed = Devices.Remove(device);
+            if (removed) Save();
+            return removed;
         }
 
         public void ForgetDevices()

@@ -729,6 +729,20 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         }).start();
     }
 
+    /** Removing or unpairing the DS-XIV Desktop PC: tell DS-XIV Desktop to forget this device too, so it doesn't list it. */
+    private void unpairDesktopLink(ComputerDetails details) {
+        final com.limelight.dsxiv.DesktopLink link = new com.limelight.dsxiv.DesktopLink(this);
+        if (!link.isThisPc(details)) {
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                link.unpair();
+            }
+        }).start();
+    }
+
     private void doUnpair(final ComputerDetails computer) {
         if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
             Toast.makeText(PcView.this, getResources().getString(R.string.error_pc_offline), Toast.LENGTH_SHORT).show();
@@ -753,6 +767,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         httpConn.unpair();
                         if (httpConn.getPairState() == PairingManager.PairState.NOT_PAIRED) {
                             message = getResources().getString(R.string.unpair_success);
+                            unpairDesktopLink(computer);
                         }
                         else {
                             message = getResources().getString(R.string.unpair_fail);
@@ -887,6 +902,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     }
     
     private void removeComputer(ComputerDetails details) {
+        unpairDesktopLink(details);
         managerBinder.removeComputer(details);
 
         new DiskAssetLoader(this).deleteAssetsForComputer(details.uuid);

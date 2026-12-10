@@ -167,8 +167,22 @@ public class DesktopPairActivity extends Activity {
             forget.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    new DesktopLink(DesktopPairActivity.this).forget();
-                    status.setText("Unpaired. The PC stays in the app's list; long-press it there to remove it.");
+                    v.setEnabled(false);
+                    status.setText("Unpairing...");
+                    new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            final boolean told = new DesktopLink(DesktopPairActivity.this).unpair();
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    status.setText(told
+                                            ? "Unpaired. DS-XIV Desktop forgot this device too. The PC stays in the app's list; long-press it there to remove it."
+                                            : "Unpaired here. The PC didn't answer: to remove this device there, use Forget in DS-XIV Desktop. The PC stays in the app's list; long-press it there to remove it.");
+                                }
+                            });
+                        }
+                    }).start();
                 }
             });
             col.addView(forget, wrap());

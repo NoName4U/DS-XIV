@@ -91,6 +91,51 @@ public final class DesktopLink {
         prefs.edit().clear().apply();
     }
 
+    /**
+     * Unpairs: tells DS-XIV Desktop to forget this device (there and in its Sunshine), if the PC answers, then forgets the PC
+     * here. Blocks for a few seconds at most: run it off the main thread. True if the PC heard it.
+     */
+    public boolean unpair() {
+        boolean told = false;
+        if (isPaired()) {
+            for (String host : knownHosts()) {
+                try {
+                    call(host, "/api/unpair", new JSONObject(), true, 4000);
+                    told = true;
+                    break;
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        forget();
+        return told;
+    }
+
+    /** True if this PC (from the app's PC list) is the one DS-XIV Desktop is paired on: same name or home address. */
+    public boolean isThisPc(com.limelight.nvstream.http.ComputerDetails pc) {
+        if (!isPaired() || pc == null) {
+            return false;
+        }
+        if (pc.name != null && !pcName().isEmpty() && simple(pc.name).equals(simple(pcName()))) {
+            return true;
+        }
+        String lan = lanAddress();
+        if (lan.isEmpty()) {
+            return false;
+        }
+        for (com.limelight.nvstream.http.ComputerDetails.AddressTuple a : new com.limelight.nvstream.http.ComputerDetails.AddressTuple[]{
+                pc.localAddress, pc.remoteAddress, pc.manualAddress, pc.activeAddress}) {
+            if (a != null && lan.equals(a.address)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String simple(String name) {
+        return name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
     void save(String token, JSONObject info, String reachedAt) {
         SharedPreferences.Editor e = prefs.edit();
         if (token != null) {

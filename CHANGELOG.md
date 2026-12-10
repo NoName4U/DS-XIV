@@ -2,6 +2,19 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.12] - 2026-12-10
+
+### DS-XIV Desktop
+- **The paired list is now accurate.** Each device shows when it was last used and has its own **Forget** button. A device that pairs again replaces its old entry instead of being listed twice.
+- **Forget all devices also clears Sunshine's pairings,** so every device really has to pair again. Forgetting one device removes its Sunshine pairing too.
+
+### DS-XIV Desktop on Linux
+- **Install Sunshine now installs the fixed Sunshine straight away** (Flathub's, plus Sunshine's own 2026.1209.32134 build with the screen capture fix from 0.8.10), so a new PC doesn't need Update Sunshine afterwards.
+- Once Flathub ships a Sunshine at least as new as the fixed build, DS-XIV Desktop goes back to Flathub's by itself.
+
+### On the handheld
+- **Unpairing tells the PC.** Unpair DS-XIV Desktop (Settings → DS-XIV companion), Unpair, or deleting the PC from the list now also asks DS-XIV Desktop to forget this device, so the PC no longer says it's paired. If the PC is off, use Forget in DS-XIV Desktop.
+
 ## [0.8.11] - 2026-12-10
 
 ### DS-XIV Desktop

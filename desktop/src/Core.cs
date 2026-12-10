@@ -505,12 +505,25 @@ namespace DsxivDesktop
 
             if (!Settings.IsDeviceToken(req.Header("X-DSXIV-Token")))
                 return BridgeResponse.Error(401, "This device isn't paired with DS-XIV Desktop (or was forgotten). Pair again with the code.");
+            Settings.Seen(req.Header("X-DSXIV-Token"));
 
             var body = req.JsonBody;
             switch (req.Path)
             {
                 case "/api/info":
                     return BridgeResponse.Ok(Info());
+
+                case "/api/unpair":
+                {
+                    // the app unpaired this PC (or removed it): forget the device here and in Sunshine
+                    var d = Settings.DeviceFor(req.Header("X-DSXIV-Token"));
+                    if (d != null)
+                    {
+                        Log.I(d.Name + " unpaired itself");
+                        await ForgetDevice(d).ConfigureAwait(false);
+                    }
+                    return BridgeResponse.Ok(new Dictionary<string, object> { ["ok"] = true });
+                }
 
                 case "/api/moonlight-pin":
                 {
@@ -631,6 +644,36 @@ namespace DsxivDesktop
                 case "show": try { ShowRequested?.Invoke(); } catch (Exception) { } break;
             }
             return new Dictionary<string, object> { ["ok"] = true };
+        }
+
+        /// <summary>forgets one paired device: its DS-XIV pairing and its Sunshine pairing (by its name)</summary>
+        public async Task ForgetDevice(PairedDevice d)
+        {
+            if (d == null) return;
+            Settings.ForgetDevice(d);
+            Raise();
+            if (Sunshine == null || !Sunshine.Running) return;
+            try
+            {
+                using (var api = new SunshineApi(SunshinePort, Settings.SunshineUser, Crypto.Unprotect(Settings.SunshinePassProtected)))
+                    await api.Unpair(d.Name).ConfigureAwait(false);
+            }
+            catch (Exception e) { Log.W("sunshine unpair " + d.Name + ": " + e.Message); }
+        }
+
+        /// <summary>forgets every paired device, here and in Sunshine</summary>
+        public async Task ForgetAllDevices()
+        {
+            Settings.ForgetDevices();
+            Log.I("forgot all paired devices");
+            Raise();
+            if (Sunshine == null || !Sunshine.Running) return;
+            try
+            {
+                using (var api = new SunshineApi(SunshinePort, Settings.SunshineUser, Crypto.Unprotect(Settings.SunshinePassProtected)))
+                    if (await api.UnpairAll().ConfigureAwait(false)) Log.I("sunshine: forgot all its paired devices");
+            }
+            catch (Exception e) { Log.W("sunshine unpair-all: " + e.Message); }
         }
 
         BridgeResponse Pair(BridgeRequest req)

@@ -42,12 +42,12 @@ namespace DsxivDesktop
                 var exe = Settings.FlatpakPrefix + FlatpakId;
                 say.Report("Downloading Sunshine from Flathub (the first time this can take several minutes)...");
                 var err = await Flatpak(flatpak, "install", "--system", "-y", "--noninteractive", "flathub", FlatpakId).ConfigureAwait(false);
-                if (Paths.SunshineExists(exe)) return exe;
+                if (Paths.SunshineExists(exe)) return await WithFix(exe, say).ConfigureAwait(false);
                 Log.W("flatpak install --system: " + err);
                 say.Report("Downloading Sunshine from Flathub, for your user...");
                 await Flatpak(flatpak, "remote-add", "--user", "--if-not-exists", "flathub", FlathubRepo).ConfigureAwait(false);
                 err = await Flatpak(flatpak, "install", "--user", "-y", "--noninteractive", "flathub", FlatpakId).ConfigureAwait(false);
-                if (Paths.SunshineExists(exe)) return exe;
+                if (Paths.SunshineExists(exe)) return await WithFix(exe, say).ConfigureAwait(false);
                 Log.W("flatpak install --user: " + err);
                 say.Report("Flathub didn't work; downloading Sunshine's AppImage instead...");
             }
@@ -78,6 +78,64 @@ namespace DsxivDesktop
                 Log.I("sunshine: installed " + FixedBuild + " (Flatpak branch " + FixedBranch + ", for this user)");
             }
             finally { try { File.Delete(bundle); } catch (Exception) { } }
+        }
+
+        /// <summary>
+        /// After installing Flathub's Sunshine: adds the fixed build too, unless Flathub's is already as new. If that fails,
+        /// Flathub's Sunshine is used as it is (Settings → Linux setup then offers Update Sunshine).
+        /// </summary>
+        static async Task<string> WithFix(string exe, IProgress<string> say)
+        {
+            if (!UseFixedBranch()) return exe;
+            try { await UpdateFlatpak(say).ConfigureAwait(false); }
+            catch (Exception e) { Log.W("sunshine: the fixed build couldn't be added: " + e.Message); }
+            return exe;
+        }
+
+        /// <summary>a Sunshine version ("2026.914.233613") as a number that sorts by date, or 0</summary>
+        public static long VersionKey(string v)
+        {
+            var p = (v ?? "").Trim().Split('.');
+            if (p.Length < 2 || !long.TryParse(p[0], out long y) || !long.TryParse(p[1], out long md)) return 0;
+            long hms = p.Length > 2 && long.TryParse(p[2], out long t) ? t : 0;
+            return (y * 10000 + md) * 1000000 + hms;
+        }
+
+        /// <summary>the version of an installed Flatpak Sunshine branch, from "flatpak info", or null</summary>
+        static string InstalledVersion(string branch)
+        {
+            var flatpak = Platform.FindOnPath("flatpak");
+            if (flatpak == null) return null;
+            try
+            {
+                var psi = new ProcessStartInfo(flatpak) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                psi.ArgumentList.Add("info");
+                psi.ArgumentList.Add(FlatpakId + "//" + branch);
+                using (var p = Process.Start(psi))
+                {
+                    var outText = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(5000);
+                    foreach (var line in outText.Split('\n'))
+                    {
+                        var l = line.Trim();
+                        if (l.StartsWith("Version:", StringComparison.OrdinalIgnoreCase)) return l.Substring(8).Trim();
+                    }
+                }
+            }
+            catch (Exception) { }
+            return null;
+        }
+
+        /// <summary>
+        /// Run (or install) the fixed build rather than Flathub's: true unless Flathub's Sunshine is at least as new (once
+        /// Flathub ships the fix, DS-XIV Desktop goes back to it by itself). Unknown versions count as older.
+        /// </summary>
+        public static bool UseFixedBranch()
+        {
+            long stable = VersionKey(InstalledVersion("stable"));
+            long fixedOne = Paths.FlatpakBranchInstalled(FlatpakId, FixedBranch) ? VersionKey(InstalledVersion(FixedBranch)) : 0;
+            if (fixedOne == 0) fixedOne = VersionKey(FixedBuild);
+            return stable < fixedOne;
         }
 
         static async Task<string> Flatpak(string flatpak, params string[] args)

@@ -249,8 +249,9 @@ namespace DsxivDesktop
             {
                 exe = Platform.FindOnPath("flatpak") ?? "flatpak";
                 // Sunshine's own fixed build, once DS-XIV Desktop installed it next to Flathub's (see SunshineInstall.FixedBuild)
+                // (unless Flathub's has since caught up: then Flathub's again)
                 var branch = flatpakId == "dev.lizardbyte.app.Sunshine" && Paths.FlatpakBranchInstalled(flatpakId, SunshineInstall.FixedBranch)
-                    ? "--branch=" + SunshineInstall.FixedBranch + " " : "";
+                    && SunshineInstall.UseFixedBranch() ? "--branch=" + SunshineInstall.FixedBranch + " " : "";
                 args = "run " + branch + flatpakId + " " + args;
             }
             else
@@ -659,7 +660,22 @@ namespace DsxivDesktop
         }
 
         /// <summary>Unpairs Sunshine's clients with this name (a device that's pairing again).</summary>
-        async Task RemoveClientsNamed(string name)
+        /// <summary>forgets every device Sunshine has paired (they need to pair again)</summary>
+        public async Task<bool> UnpairAll()
+        {
+            try
+            {
+                var res = await Post("/api/clients/unpair-all", new Dictionary<string, object>()).ConfigureAwait(false);
+                if (!res.Bool("status")) Log.W("sunshine unpair-all: " + Json.Write(res));
+                return res.Bool("status");
+            }
+            catch (Exception e) { Log.W("sunshine unpair-all: " + e.Message); return false; }
+        }
+
+        /// <summary>forgets the devices Sunshine has paired under this name</summary>
+        public Task Unpair(string name) => RemoveClientsNamed(name, "was forgotten");
+
+        async Task RemoveClientsNamed(string name, string why = "is pairing again")
         {
             if (string.IsNullOrWhiteSpace(name)) return;
             try
@@ -675,7 +691,7 @@ namespace DsxivDesktop
                     if (res.Bool("status")) n++;
                     else Log.W("sunshine unpair: " + Json.Write(res));
                 }
-                if (n > 0) Log.I("sunshine: " + name + " is pairing again: removed its " + n + " old pairing" + (n == 1 ? "" : "s"));
+                if (n > 0) Log.I("sunshine: " + name + " " + why + ": removed its " + n + " pairing" + (n == 1 ? "" : "s"));
             }
             catch (UnauthorizedAccessException) { throw; }
             catch (Exception e) { Log.W("sunshine: old pairings of " + name + ": " + e.Message); }

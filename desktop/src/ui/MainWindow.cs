@@ -226,7 +226,9 @@ namespace DsxivDesktop.Ui
 
         // ---------------------------------------------------------------- home
 
-        TextBlock code, codeHint, devices;
+        TextBlock code, codeHint;
+        StackPanel devices;
+        string devicesShown;
         ProgressBar codeBar;
         StatusLine stStream, stPad, stGame, stAnywhere, stLink, stOtp, stMonitor;
         Button padFix, linkFix;
@@ -249,7 +251,7 @@ namespace DsxivDesktop.Ui
             code = new TextBlock { FontSize = 52, FontWeight = FontWeight.Bold, Foreground = R("Accent"), LetterSpacing = 4, Margin = new Thickness(0, 6, 0, 0) };
             codeHint = T("", "muted");
             codeBar = new ProgressBar { Minimum = 0, Maximum = 600 };
-            devices = T("", "muted");
+            devices = new StackPanel { Spacing = 8 };
             var pair = Card(
                 T("PAIR A DEVICE", "label"),
                 T("In the DS-XIV app: Settings → DS-XIV companion → pair with a code, on the same Wi-Fi as this PC. Type:", "muted"),
@@ -281,11 +283,53 @@ namespace DsxivDesktop.Ui
             return page;
         }
 
+        /// <summary>the paired devices, each with when it was last used and a Forget button (rebuilt only when they change)</summary>
+        void RefreshDevices()
+        {
+            var list = core.Settings.DeviceList();
+            var shown = string.Join("|", list.Select(d => d.TokenHash + d.LastSeen));
+            if (shown == devicesShown) return;
+            devicesShown = shown;
+            devices.Children.Clear();
+            if (list.Count == 0) { devices.Children.Add(T("No devices paired yet.", "muted")); return; }
+            devices.Children.Add(T("PAIRED", "label"));
+            foreach (var d in list)
+            {
+                var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+                var info = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+                info.Children.Add(T(d.Name, null, 14));
+                info.Children.Add(T(string.IsNullOrEmpty(d.LastSeen) ? "Paired " + When(d.Added) + ", not used since"
+                    : "Last used " + When(d.LastSeen), "muted", 12));
+                g.Children.Add(info);
+                var dev = d;
+                var forget = B("Forget", () => ForgetDevice(dev));
+                Grid.SetColumn(forget, 1);
+                g.Children.Add(forget);
+                devices.Children.Add(g);
+            }
+        }
+
+        static string When(string stamp)
+        {
+            if (!DateTime.TryParse(stamp, out var t)) return "some time ago";
+            var days = (DateTime.Today - t.Date).Days;
+            return days == 0 ? "today " + t.ToString("HH:mm") : days == 1 ? "yesterday" : days < 7 ? days + " days ago" : t.ToString("yyyy-MM-dd");
+        }
+
+        async void ForgetDevice(PairedDevice d)
+        {
+            if (await Dialogs.Confirm(this, "Forget " + d.Name + "?", d.Name + " will need a new code to connect again.", "Forget", danger: true))
+            {
+                await core.ForgetDevice(d);
+                Refresh();
+            }
+        }
+
         async void ForgetDevices()
         {
             if (await Dialogs.Confirm(this, "Forget all devices?", "Every paired device will need a new code to connect again.", "Forget all", danger: true))
             {
-                core.Settings.ForgetDevices();
+                await core.ForgetAllDevices();
                 Refresh();
             }
         }
@@ -318,8 +362,7 @@ namespace DsxivDesktop.Ui
             code.Text = core.PairCode == null ? "--- ---" : core.PairCode.Substring(0, 3) + " " + core.PairCode.Substring(3);
             codeBar.Value = Math.Max(0, Math.Min(600, left.TotalSeconds));
             codeHint.Text = "Changes in " + Math.Max(0, (int)Math.Ceiling(left.TotalMinutes)) + " min, or once a device pairs.";
-            int n = core.Settings.Devices.Count;
-            devices.Text = n == 0 ? "No devices paired yet." : "Paired: " + string.Join(", ", core.Settings.Devices.Select(d => d.Name));
+            RefreshDevices();
 
             var sun = core.Sunshine;
             bool sunOk = sun != null && sun.Running;
