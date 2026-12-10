@@ -407,7 +407,7 @@ namespace DsxivDesktop.Ui
             stMonitor.Set(list.Count == 0 ? "off" : "good", list.Count == 0 ? "The main monitor" : "Streaming " + (shown != null ? Label(shown) : "the main monitor"));
 
             var mh = core.MonitorHint();
-            var problem = capture ?? (mh != null ? mh + " Pick the monitor in Settings, or from the handheld (▣ in the stream)." : null);
+            var problem = capture ?? core.UnpairedDeviceHint() ?? (mh != null ? mh + " Pick the monitor in Settings, or from the handheld (▣ in the stream)." : null);
             hint.IsVisible = problem != null;
             hintText.Text = problem ?? "";
         }

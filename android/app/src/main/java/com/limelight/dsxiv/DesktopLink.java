@@ -320,8 +320,21 @@ public final class DesktopLink {
     // ---- the API ----
 
     public static class LinkException extends Exception {
+        /** the HTTP status DS-XIV Desktop answered with, or 0 */
+        public final int status;
+
         public LinkException(String message) {
+            this(message, 0);
+        }
+
+        public LinkException(String message, int status) {
             super(message);
+            this.status = status;
+        }
+
+        /** DS-XIV Desktop doesn't know this device: not paired with that PC, or forgotten there */
+        public boolean notPaired() {
+            return status == 401;
         }
     }
 
@@ -441,6 +454,8 @@ public final class DesktopLink {
             if (auth) {
                 conn.setRequestProperty("X-DSXIV-Token", token());
             }
+            // so DS-XIV Desktop can name a device it doesn't know ("SM-S942U isn't paired with this PC")
+            conn.setRequestProperty("X-DSXIV-Device", deviceName());
             if (body != null) {
                 byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
                 conn.setDoOutput(true);
@@ -462,7 +477,7 @@ public final class DesktopLink {
             }
             if (status >= 400 || !o.optBoolean("ok", false)) {
                 String err = o.optString("error", "");
-                throw new LinkException(err.isEmpty() ? "DS-XIV Desktop answered " + status + "." : err);
+                throw new LinkException(err.isEmpty() ? "DS-XIV Desktop answered " + status + "." : err, status);
             }
             return o;
         } catch (java.net.ConnectException e) {

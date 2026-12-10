@@ -2,6 +2,15 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.8.14] - 2026-12-10
+
+### On the handheld
+- **The app now says why FFXIV didn't start.** When a PC streams fine but its DS-XIV Desktop doesn't know this device (it was paired with another PC since, or forgotten there), starting FFXIV shows: "FFXIV can't start by itself: DS-XIV Desktop on this PC doesn't know this device", with where to pair. Before, it just streamed the desktop without a word.
+
+### DS-XIV Desktop
+- **Home says when an unpaired device knocks:** "SM-S942U tried to connect, but it isn't paired with this PC", with what to do. The log notes it too.
+- **Fixed: the second monitor could disappear from the app's monitor list** for a few seconds after a setting restarted the stream server (turning UPnP on or off, say). Sunshine lists the monitors a few seconds after it starts; until then DS-XIV Desktop now keeps the list it had.
+
 ## [0.8.13] - 2026-12-10
 
 ### On the handheld

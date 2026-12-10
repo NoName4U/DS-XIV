@@ -504,7 +504,10 @@ namespace DsxivDesktop
             }
 
             if (!Settings.IsDeviceToken(req.Header("X-DSXIV-Token")))
+            {
+                NoteUnpairedDevice(req);
                 return BridgeResponse.Error(401, "This device isn't paired with DS-XIV Desktop (or was forgotten). Pair again with the code.");
+            }
             Settings.Seen(req.Header("X-DSXIV-Token"));
 
             var body = req.JsonBody;
@@ -646,6 +649,33 @@ namespace DsxivDesktop
             return new Dictionary<string, object> { ["ok"] = true };
         }
 
+        string unpairedName;
+        DateTime unpairedUtc;
+
+        /// <summary>
+        /// A device that isn't paired here (or was forgotten, or paired with another PC since) asked for something: it streams
+        /// (that's Sunshine's own pairing) but can't start FFXIV or use the companion. Home says so for a while (reported
+        /// 2026-12-10: the phone's pairing had been replaced by the Steam Deck's, and FFXIV silently didn't start).
+        /// </summary>
+        void NoteUnpairedDevice(BridgeRequest req)
+        {
+            var name = (req.Header("X-DSXIV-Device") ?? "").Trim();
+            if (name.Length == 0 || name.Length > 60) name = "A device";
+            bool log = name != unpairedName || DateTime.UtcNow - unpairedUtc > TimeSpan.FromMinutes(5);
+            unpairedName = name;
+            unpairedUtc = DateTime.UtcNow;
+            if (log) Log.W(name + " (" + req.Remote + ") isn't paired here, refused " + req.Path);
+            Raise();
+        }
+
+        /// <summary>for Home: a device that recently tried to connect without being paired here, or null</summary>
+        public string UnpairedDeviceHint()
+        {
+            if (unpairedName == null || DateTime.UtcNow - unpairedUtc > TimeSpan.FromMinutes(20)) return null;
+            return unpairedName + " tried to connect, but it isn't paired with this PC (it may have paired with another PC since), "
+                + "so it can't start FFXIV here. On it: Settings → DS-XIV companion → pair with a code, and type the code shown here.";
+        }
+
         /// <summary>forgets one paired device: its DS-XIV pairing and its Sunshine pairing (by its name)</summary>
         public async Task ForgetDevice(PairedDevice d)
         {
@@ -690,6 +720,7 @@ namespace DsxivDesktop
             var token = Crypto.RandomHex(32);
             var name = body.Str("name") ?? "Device";
             Settings.AddDevice(name, token);
+            unpairedName = null;
             Log.I("paired with " + name + " (" + req.Remote + ")");
             NewCode(); // single use
             var info = Info();
@@ -698,7 +729,16 @@ namespace DsxivDesktop
         }
 
         /// <summary>the monitors Sunshine found when it last started (empty until it has)</summary>
-        public List<StreamDisplay> StreamDisplays() => Displays.FromSunshineLog(Files.LogFile);
+        public List<StreamDisplay> StreamDisplays()
+        {
+            // Sunshine lists the monitors some seconds after it starts: until then, the list from before (after a restart, the
+            // app showed only the main monitor; reported 2026-12-10)
+            var list = Displays.FromSunshineLog(Files.LogFile);
+            if (list.Count > 0) lastDisplays = list;
+            return list.Count > 0 ? list : lastDisplays;
+        }
+
+        List<StreamDisplay> lastDisplays = new List<StreamDisplay>();
 
         /// <summary>The monitors for the app's picker: id, name, friendly, primary, game (FFXIV is on it), and which one is streamed.</summary>
         Dictionary<string, object> DisplaysInfo()

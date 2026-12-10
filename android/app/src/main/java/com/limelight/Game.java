@@ -487,13 +487,28 @@ public class Game extends Activity implements SurfaceHolder.Callback,
      * DS-XIV: tells DS-XIV Desktop the stream started (it starts FFXIV for the FFXIV app) or ended,
      * with a heartbeat every minute in between so it notices a stream that dropped without saying so.
      */
+    /** The stream works (that's Sunshine's pairing), but DS-XIV Desktop on this PC doesn't know this device: say why FFXIV won't start. */
+    private void notPairedToast() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(Game.this, "FFXIV can't start by itself: DS-XIV Desktop on this PC doesn't know this device. "
+                        + "Pair with the code it shows (Settings → DS-XIV companion → pair with a code).", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     private void notifyDesktop(final boolean started) {
         if (started == dsxivSessionStarted || dsxivHost == null) {
             return;
         }
         dsxivSessionStarted = started;
         final DesktopLink link = new DesktopLink(this);
+        final boolean launch = started && DesktopLink.GAME_APP.equalsIgnoreCase(appName);
         if (!link.isPaired()) {
+            if (launch) {
+                notPairedToast();
+            }
             return;
         }
         final String host = dsxivHost;
@@ -501,7 +516,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             dsxivBeat.cancel();
             dsxivBeat = null;
         }
-        final boolean launch = started && DesktopLink.GAME_APP.equalsIgnoreCase(appName);
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -512,6 +526,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     }
                 } catch (DesktopLink.LinkException e) {
                     LimeLog.info("DS-XIV Desktop: " + e.getMessage());
+                    if (launch && e.notPaired()) {
+                        notPairedToast();
+                    }
                 }
             }
         }, "DSXIV-session").start();
