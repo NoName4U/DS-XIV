@@ -553,6 +553,7 @@ namespace DsxivDesktop.Ui
         static readonly (string Key, string Label)[] LaunchChoicesWindows =
         {
             (Settings.LaunchSteam, "Steam (its Launch Options apply, and it counts your hours)"),
+            (Settings.LaunchSteamTrial, "Steam: FFXIV Free Trial"),
             (Settings.LaunchXivLauncher, "XIVLauncher"),
             (Settings.LaunchOfficial, "The official launcher"),
             (Settings.LaunchNone, "Don't start it (I start FFXIV myself)"),
@@ -560,6 +561,7 @@ namespace DsxivDesktop.Ui
         static readonly (string Key, string Label)[] LaunchChoicesLinux =
         {
             (Settings.LaunchSteam, "Steam (Proton; its Launch Options apply)"),
+            (Settings.LaunchSteamTrial, "Steam: FFXIV Free Trial (Proton)"),
             (Settings.LaunchXivLauncher, "XIVLauncher (XIVLauncher.Core)"),
             (Settings.LaunchNone, "Don't start it (I start FFXIV myself)"),
         };

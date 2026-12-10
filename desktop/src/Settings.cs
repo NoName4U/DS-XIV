@@ -19,12 +19,15 @@ namespace DsxivDesktop
     public sealed class Settings
     {
         public const string LaunchSteam = "steam";
+        /// <summary>Steam's FFXIV Free Trial: a separate Steam app from the full game</summary>
+        public const string LaunchSteamTrial = "steam-trial";
         public const string LaunchXivLauncher = "xivlauncher";
         public const string LaunchOfficial = "official";
         public const string LaunchNone = "none";
 
         /// <summary>FFXIV's Steam app id: launching it runs whatever Steam's Launch Options say (XIVLauncher included)</summary>
         public const string SteamUri = "steam://rungameid/39210";
+        public const string SteamTrialUri = "steam://rungameid/312060";
 
         public string LaunchMethod { get; set; } = LaunchSteam;
         public string XivLauncherPath { get; set; } = DefaultXivLauncher;

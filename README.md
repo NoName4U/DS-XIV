@@ -20,11 +20,11 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.9.1.1, early but working.** Tested on a phone, a Windows PC and a Steam Deck: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.9.2, early but working.** Tested on a phone, a Windows PC and a Steam Deck: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## Contents
 
-[What it does](#what-it-does) · [What you need](#what-you-need) · [Windows guide](#windows-guide) · [Linux guide](#linux-guide) · [Steam Deck](#steam-deck) · [Set up the handheld](#set-up-the-handheld-or-phone-once) · [Updating](#updating) · [Playing away from home](#playing-away-from-home) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Building](#building) · [Credits](#credits-and-license)
+[What it does](#what-it-does) · [What you need](#what-you-need) · [Windows guide](#windows-guide) · [Linux guide](#linux-guide) · [Steam Deck](#steam-deck) · [Set up the handheld](#set-up-the-handheld-or-phone-once) · [Free Trial](#ffxiv-free-trial) · [Updating](#updating) · [Playing away from home](#playing-away-from-home) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Building](#building) · [Credits](#credits-and-license)
 
 ## What it does
 
@@ -59,7 +59,7 @@ Everything else (the streaming server, the controller driver) DS-XIV Desktop ins
 1. Download **DS-XIV-Desktop-(version).zip** from the [latest release](https://github.com/NoName4U/DS-XIV/releases/latest), unzip it somewhere you own (for example `Documents\DS-XIV-Desktop`, not Program Files, so it can update itself), and run **DSXIVDesktop.exe**. Windows may warn because it isn't signed: **More info → Run anyway**.
 2. When Windows Firewall asks about **DSXIVDesktop** or **sunshine**, allow **Private networks**. Nothing else to install for the stream: DS-XIV Desktop brings its own Sunshine.
 3. **Controller:** if **Home → Status → Controller** is red, click **Install driver**. DS-XIV Desktop downloads **ViGEmBus** (the driver that lets the PC see the handheld's controller as an Xbox controller) and installs it; Windows asks once to allow it. ViGEmBus is retired by its author but still works on Windows 10 and 11, and it's what Sunshine uses.
-4. In **Settings**, pick how FFXIV starts (**Steam** is the default; also **XIVLauncher** or the **official launcher**) and, if FFXIV opens on a monitor other than your main one, pick it under **Stream this monitor**.
+4. In **Settings**, pick how FFXIV starts (**Steam** is the default; also **Steam: FFXIV Free Trial**, **XIVLauncher** or the **official launcher**) and, if FFXIV opens on a monitor other than your main one, pick it under **Stream this monitor**.
 5. **XIVLauncher:** turn on **Log in automatically**. If your account uses a one-time password, also turn on **Enable XL Authenticator app/OTP macro support**.
 6. **XIV Duo plugin** (for the companion): install it in game from its plugin repository; see the [XIV Duo README](https://github.com/NoName4U/XIV-Duo#install).
 7. Turn on **Settings → Start DS-XIV Desktop with Windows** so it's always ready. It lives in the tray.
@@ -77,7 +77,7 @@ Works on desktop Linux (KDE, GNOME, Cinnamon, XFCE...) and the Steam Deck. FFXIV
    - **Firewall** opens only DS-XIV's ports, if a firewall (firewalld) is on. With ufw, allow the [ports](#ports) yourself.
    - **Screen capture** lets Sunshine capture the screen, if it can't yet.
 4. The first stream may ask to **share your screen** (KDE and GNOME on Wayland): allow it, and tick **remember** if offered so it doesn't ask again.
-5. Pick how FFXIV starts in **Settings**: **Steam** or **XIVLauncher**. The one-time password box works with XIVLauncher.Core too.
+5. Pick how FFXIV starts in **Settings**: **Steam**, **Steam: FFXIV Free Trial** or **XIVLauncher**. The one-time password box works with XIVLauncher.Core too.
 6. Turn on **Settings → Start DS-XIV Desktop with Linux**. The tray icon needs a desktop with a tray (KDE, Cinnamon, XFCE; GNOME needs the AppIndicator extension); without one, closing the window quits.
 
 Then [set up the handheld](#set-up-the-handheld-or-phone-once).
@@ -99,6 +99,10 @@ The Linux guide above, plus:
 5. **Play anywhere** (optional): at home, click **Set up** in DS-XIV Desktop's **Play anywhere** page and sign in with a free Tailscale account. On the handheld, open **Settings → Play anywhere**, tap **Set up**, then **Sign in on the PC**, with the same account. When it says **Ready**, the app reaches the PC from any network by itself.
 
 **More than one PC** (say a Windows PC and a Steam Deck): pair with each. **Settings → DS-XIV Desktop → Manage** lists every paired PC with its own **Unpair** button, and DS-XIV Desktop's Home lists every paired device with **Forget**.
+
+## FFXIV Free Trial
+
+The Free Trial works like the full game. On Steam it's a separate game, so pick **Steam: FFXIV Free Trial** in DS-XIV Desktop's **Settings**. With XIVLauncher, tick **Free Trial account** on its login screen (and **Use Steam service account** if the trial is on Steam), and pick **XIVLauncher** in DS-XIV Desktop. The XIV Duo plugin and the companion work with the trial too.
 
 ## Updating
 

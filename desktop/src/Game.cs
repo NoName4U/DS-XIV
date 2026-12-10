@@ -88,6 +88,10 @@ namespace DsxivDesktop
                         return StartExe(s.XivLauncherPath, "XIVLauncher");
                     case Settings.LaunchOfficial:
                         return StartExe(s.OfficialLauncherPath, "the official launcher");
+                    case Settings.LaunchSteamTrial:
+                        Platform.Open(Settings.SteamTrialUri);
+                        Say("started through Steam (Free Trial)");
+                        return "started";
                     default:
                         Platform.Open(Settings.SteamUri);
                         Say("started through Steam");

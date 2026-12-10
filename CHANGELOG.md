@@ -2,6 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.9.2] - 2026-12-10
+
+### DS-XIV Desktop
+- **FFXIV Free Trial on Steam.** **Settings → Start FFXIV with** has a new choice, **Steam: FFXIV Free Trial**. On Steam, the trial is a separate game from the full one, so the Steam choice couldn't start it. XIVLauncher and the official launcher already work with trial accounts (in XIVLauncher, tick **Free Trial account**). The README has a short Free Trial section.
+
+### On the handheld
+- No changes, only the version number.
+
 ## [0.9.1.1] - 2026-12-10
 
 A small fix on top of 0.9.1.
