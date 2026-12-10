@@ -25,6 +25,13 @@ public class CompanionActivity extends Activity {
         super.onCreate(savedInstanceState);
         Context c = this;
         String host = getIntent().getStringExtra(EXTRA_HOST);
+        if (TextUtils.isEmpty(host)) {
+            // no PC picked on the home screen yet: the paired PC's home address
+            com.limelight.dsxiv.DesktopLink link = new com.limelight.dsxiv.DesktopLink(c);
+            if (link.isPaired() && !link.lanAddress().isEmpty()) {
+                host = link.lanAddress();
+            }
+        }
         String url = CompanionConfig.read(c).urlFor(host);
 
         LinearLayout root = Ui.column(c, 0);

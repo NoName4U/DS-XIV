@@ -130,6 +130,7 @@ Update both together: each release has both programs with the same version numbe
 | A monitor is missing from the list | Wait a few seconds after DS-XIV Desktop starts and try again: Sunshine lists the monitors once it's up. |
 | Linux: the stream doesn't start, Sunshine log says "Hang detected" | Click **Update Sunshine** in **Settings → Linux setup** (a Sunshine bug, fixed in the version it installs). |
 | Linux: black screen or no stream | Allow the screen-sharing prompt on the PC, or click **Fix** next to Screen capture. |
+| The companion screen stays empty | It tells you why: DS-XIV Desktop checks the PC for the XIV Duo plugin (also on its Home page, under Companion). If it's not installed, follow **XIV Duo setup guide**; if it's installed, it starts with FFXIV. |
 | XIVLauncher waits for a one-time password | Type it in the box that pops up on the device. If no box appears, turn on **Enable XL Authenticator app/OTP macro support** in XIVLauncher. |
 | FFXIV doesn't close | If XIVLauncher or Steam runs as administrator, Windows won't let DS-XIV Desktop close the game. Run them normally. |
 | DS-XIV Desktop warns that another PC also uses UPnP | Two PCs at home both ask the router to open DS-XIV's ports; the router opens each port for one PC only, so away from home only one answers. Use Play anywhere (it works for every PC), or turn UPnP off on one of them. At home both work either way. |

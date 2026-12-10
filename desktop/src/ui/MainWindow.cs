@@ -230,7 +230,8 @@ namespace DsxivDesktop.Ui
         StackPanel devices;
         string devicesShown;
         ProgressBar codeBar;
-        StatusLine stStream, stPad, stGame, stAnywhere, stLink, stOtp, stMonitor;
+        StatusLine stStream, stPad, stGame, stAnywhere, stLink, stOtp, stMonitor, stDuo;
+        Button duoHow;
         Button padFix, linkFix;
         Border hint;
         TextBlock hintText;
@@ -270,13 +271,17 @@ namespace DsxivDesktop.Ui
             stLink = new StatusLine("DS-XIV link");
             stOtp = new StatusLine("One-time password");
             stMonitor = new StatusLine("Monitor");
+            stDuo = new StatusLine("Companion (XIV Duo plugin)");
+            duoHow = B("How to set up", () => Platform.Open(XivDuo.GuideUrl), "primary");
+            duoHow.IsVisible = false;
+            stDuo.Actions.Children.Add(duoHow);
             padFix = B(Platform.IsWindows ? "Install driver" : "Fix", FixPad, "primary");
             linkFix = B("Fix", FixFirewall, "primary");
             linkFix.IsVisible = false;
             stLink.Actions.Children.Add(linkFix);
             padFix.IsVisible = false;
             stPad.Actions.Children.Add(padFix);
-            var status = Card(T("STATUS", "label"), stStream.View, stPad.View, stGame.View, stAnywhere.View, stMonitor.View, stOtp.View, stLink.View);
+            var status = Card(T("STATUS", "label"), stStream.View, stPad.View, stGame.View, stDuo.View, stAnywhere.View, stMonitor.View, stOtp.View, stLink.View);
             Grid.SetColumn(status, 2);
             grid.Children.Add(status);
             page.Children.Add(grid);
@@ -399,6 +404,10 @@ namespace DsxivDesktop.Ui
             padFix.IsVisible = p == "missing";
 
             stGame.Set(Game.Running ? "good" : "off", (Game.Running ? "Running" : "Not running") + (string.IsNullOrEmpty(core.Game.Status) ? "" : " · " + core.Game.Status));
+
+            var duo = core.CompanionStatus();
+            stDuo.Set(duo.State == "running" ? "good" : duo.State == "installed" ? "off" : "warn", duo.Text);
+            duoHow.IsVisible = duo.State == "missing" || duo.State == "no-xivlauncher";
 
             var t = core.Tunnel;
             stAnywhere.Set(!core.Settings.PlayAnywhere ? "off" : t.Running ? "good" : t.State == "NeedsLogin" ? "warn" : t.State == "Missing" || t.State == "Error" ? "bad" : "warn",

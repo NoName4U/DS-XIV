@@ -79,6 +79,7 @@ public class CompanionView extends FrameLayout {
     private final WebView web;
     private final LinearLayout waiting;
     private final TextView status;
+    private final TextView guide;
     private EditText otpField;
     private TextView otpResult;
     private boolean destroyed;
@@ -163,13 +164,37 @@ public class CompanionView extends FrameLayout {
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         status.setGravity(Gravity.CENTER);
         waiting.addView(status);
+        guide = com.limelight.dsxiv.ui.Ui.button(context, "XIV Duo setup guide", null, 44, new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(GUIDE_URL)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (RuntimeException ignored) {
+                }
+            }
+        });
+        guide.setVisibility(View.GONE);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        glp.topMargin = (int) (16 * d);
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        waiting.addView(guide, glp);
         if (actions != null && actions.canSendOtp()) {
             addOtpRow(context, d);
         }
         body.addView(waiting, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         if (url == null) {
-            status.setText("DS-XIV companion\n\nThe companion is off, or there's no PC address for it.\nSettings > Show the companion turns it on.");
+            DesktopLink link = new DesktopLink(context);
+            if (!CompanionConfig.read(context).enabled) {
+                status.setText("DS-XIV companion\n\nThe companion is off.\nSettings → Companion → Show the companion turns it on.");
+            } else if (!link.isPaired()) {
+                status.setText("DS-XIV companion\n\n" + ABOUT + "\n\nPair with DS-XIV Desktop first: Settings → PCs → Paired PCs.");
+                guide.setVisibility(View.VISIBLE);
+            } else {
+                status.setText("DS-XIV companion\n\nNo address for the PC yet. Open the PC once from the home screen, or set one in "
+                        + "Settings → Companion → Connection.");
+            }
         } else {
             showWaiting();
         }
@@ -384,8 +409,8 @@ public class CompanionView extends FrameLayout {
         pageLoaded = false;
         web.setVisibility(View.INVISIBLE);
         waiting.setVisibility(View.VISIBLE);
-        status.setText("DS-XIV companion\n\nWaiting for FFXIV and the XIV Duo plugin\n(" + url + ")."
-                + "\n\nThis screen fills in by itself once you're in game.");
+        showHelp();
+        askPc();
         main.removeCallbacks(probe);
         main.postDelayed(probe, RETRY_MS);
     }
@@ -409,12 +434,115 @@ public class CompanionView extends FrameLayout {
                             pageLoaded = true;
                             web.loadUrl(url);
                         } else {
+                            askPc();
                             main.postDelayed(probe, RETRY_MS);
                         }
                     }
                 });
             }
         }, "DSXIV-probe").start();
+    }
+
+    // ---- why the companion isn't there yet: DS-XIV Desktop checks the PC for the XIV Duo plugin ----
+
+    static final String GUIDE_URL = "https://github.com/NoName4U/XIV-Duo#install";
+    private static final String ABOUT = "The companion shows your hotbars, map, chat and party here. It comes from XIV Duo, "
+            + "a free FFXIV plugin for XIVLauncher, on your PC.";
+    private static final long ASK_EVERY_MS = 15000;
+    private long askedAt;
+    /** the plugin's state on the PC, from DS-XIV Desktop ("running", "installed", "missing"...; null: not known) */
+    private String pluginState;
+    private boolean repoAdded;
+    private String pcText;
+    private String pcName;
+
+    private void showHelp() {
+        if (destroyed || pageLoaded) {
+            return;
+        }
+        String pc = pcName == null || pcName.isEmpty() ? "the PC" : pcName;
+        String msg;
+        boolean showGuide = false;
+        if ("installed".equals(pluginState)) {
+            msg = "XIV Duo is installed on " + pc + ". It starts with FFXIV: this screen fills in by itself once you're in game."
+                    + "\n\nThe first time, type the pairing key that /xivduo shows in game.";
+        } else if ("running".equals(pluginState)) {
+            msg = "XIV Duo is running on " + pc + ", but this device can't reach it at\n" + url + "\n\nIs it on the same Wi-Fi "
+                    + "(or Play anywhere)? If the PC's firewall asked about FFXIV, allow it on private networks.";
+        } else if ("not-loaded".equals(pluginState)) {
+            msg = "FFXIV is running on " + pc + ", but XIV Duo doesn't answer. In game, open /xlplugins and check that "
+                    + "XIV Duo Bridge is installed and on.";
+        } else if ("missing".equals(pluginState)) {
+            msg = ABOUT + "\n\nIt isn't installed on " + pc + " yet. In game:"
+                    + (repoAdded ? "" : "\n1. /xlsettings → Experimental → Custom Plugin Repositories: add the XIV Duo link from the guide, tick Enabled, Save and Close.")
+                    + "\n" + (repoAdded ? "" : "2. ") + "/xlplugins → search XIV Duo → Install."
+                    + "\n\nThen this screen fills in by itself.";
+            showGuide = true;
+        } else if ("no-xivlauncher".equals(pluginState) || "official".equals(pluginState)) {
+            msg = ABOUT + "\n\n" + (pcText != null ? pcText : "XIVLauncher wasn't found on " + pc + ".");
+            showGuide = true;
+        } else {
+            msg = "Waiting for FFXIV and the XIV Duo plugin\n(" + url + ").\n\nThis screen fills in by itself once you're in game."
+                    + "\nNot set up yet? The companion needs the XIV Duo plugin on the PC.";
+            showGuide = true;
+        }
+        status.setText("DS-XIV companion\n\n" + msg);
+        guide.setVisibility(showGuide ? View.VISIBLE : View.GONE);
+    }
+
+    /** Asks DS-XIV Desktop (if this device is paired) whether the plugin is set up there; every 15 s at most. */
+    private void askPc() {
+        if (destroyed || System.currentTimeMillis() - askedAt < ASK_EVERY_MS) {
+            return;
+        }
+        askedAt = System.currentTimeMillis();
+        final Context app = getContext().getApplicationContext();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                DesktopLink link = new DesktopLink(app);
+                if (!link.isPaired()) {
+                    return;
+                }
+                java.util.List<String> hosts = new java.util.ArrayList<String>();
+                try {
+                    String h = android.net.Uri.parse(url).getHost();
+                    if (h != null && !h.isEmpty()) {
+                        hosts.add(h);
+                    }
+                } catch (RuntimeException ignored) {
+                }
+                for (String h : link.knownHosts()) {
+                    if (!hosts.contains(h)) {
+                        hosts.add(h);
+                    }
+                }
+                for (String h : hosts) {
+                    try {
+                        org.json.JSONObject comp = link.status(h).optJSONObject("companion");
+                        if (comp == null) {
+                            return; // an older DS-XIV Desktop
+                        }
+                        final String state = comp.optString("plugin", "");
+                        final boolean repo = comp.optBoolean("repoAdded", false);
+                        final String text = comp.optString("text", null);
+                        final String name = link.pcName();
+                        main.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                pluginState = state;
+                                repoAdded = repo;
+                                pcText = text;
+                                pcName = name;
+                                showHelp();
+                            }
+                        });
+                        return;
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }, "DSXIV-companion-help").start();
     }
 
     private static boolean isReachable(String address) {

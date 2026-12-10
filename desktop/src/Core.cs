@@ -544,6 +544,9 @@ namespace DsxivDesktop
             return err;
         }
 
+        /// <summary>whether the XIV Duo plugin (the companion screen) is set up here</summary>
+        public XivDuo.Result CompanionStatus() => XivDuo.Check(Settings.CompanionPort, Settings.LaunchMethod, Game.Running);
+
         Dictionary<string, object> Info()
         {
             return new Dictionary<string, object>
@@ -582,6 +585,7 @@ namespace DsxivDesktop
                     ["account"] = Tunnel.Account,
                 },
                 ["padDriver"] = PadDriver,
+                ["companion"] = XivDuo.Json(CompanionStatus()),
                 ["away"] = new Dictionary<string, object>
                 {
                     ["enabled"] = Settings.AwayFromHome,
@@ -667,6 +671,7 @@ namespace DsxivDesktop
                         ["monitorHint"] = MonitorHint(),
                         ["gameDisplay"] = GameDisplayId(),
                         ["streamReady"] = StreamReady(),
+                        ["companion"] = XivDuo.Json(CompanionStatus()),
                     });
                 }
 
