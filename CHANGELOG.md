@@ -2,6 +2,24 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.9.0] - 2026-12-10
+
+### Everywhere
+- **A new logo: the Aetheryte.** The two screens now show an aetheryte crystal with its ring on top and a hotbar below. It's the new app icon (with a themed-icon layer for Android 13 and newer), the Android TV banner, DS-XIV Desktop's window, taskbar and app-menu icon, the README header and GitHub's social preview. The logo files are in `assets/branding`.
+
+### On the handheld
+- **Every paired PC in one list.** **Settings → DS-XIV Desktop → Manage** lists each PC this device is paired with (say a Windows PC and a Steam Deck), each with its own **Unpair**. Settings shows their names too.
+- **The stream starts again by itself after the PC's stream server restarts.** When a stream fails because Sunshine is restarting on the PC (a setting changed, or DS-XIV Desktop just started), the app waits for it, up to a minute, and starts the stream again, instead of asking you to try again. Twice at most.
+- Menu paths in messages now match the Settings screen (**Settings → DS-XIV Desktop**, **Settings → Play anywhere**).
+
+### DS-XIV Desktop
+- **A new install picks stream ports no other DS-XIV PC at home uses.** It asks the home network which ports other DS-XIV PCs use and takes a different set. A PC that already has its ports keeps them, so phones paired with it keep working.
+- **A warning when two PCs at home use UPnP.** If another DS-XIV PC on the network also asks the router to open its ports, Settings says so: the router opens each port for one PC only, so away from home only one answers. Play anywhere works for every PC. At home both work either way.
+- The pairing hint says where to pair in the app (**Settings → DS-XIV Desktop → Pair**).
+
+### Docs
+- The README has a **Windows guide**, a **Linux guide** and **Steam Deck** notes, screenshots of DS-XIV Desktop, and more troubleshooting (re-pairing, the stream server restarting, a missing monitor, Sunshine's "Hang detected", UPnP on two PCs).
+
 ## [0.8.16] - 2026-12-10
 
 ### DS-XIV Desktop on Windows

@@ -178,7 +178,7 @@ public class AnywhereActivity extends Activity {
         }
         if (!Anywhere.isEnabled(this)) {
             if (!link.isPaired()) {
-                Toast.makeText(this, "Pair with DS-XIV Desktop first (Settings > DS-XIV companion).", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Pair with DS-XIV Desktop first (Settings > DS-XIV Desktop).", Toast.LENGTH_LONG).show();
                 return;
             }
             Anywhere.setEnabled(this, true);

@@ -488,7 +488,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 .setTitle("Set up DS-XIV")
                 .setMessage("Install and open DS-XIV Desktop on your PC, then pair with the 6-digit code it shows. "
                         + "It sets up streaming for you and starts FFXIV the way you normally do.\n\n"
-                        + "You can do this later in Settings > DS-XIV companion.")
+                        + "You can do this later in Settings > DS-XIV Desktop.")
                 .setPositiveButton("Pair now", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {

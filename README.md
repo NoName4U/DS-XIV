@@ -20,11 +20,11 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 > Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © Square Enix Co., Ltd.
 > The companion needs [XIVLauncher/Dalamud](https://goatcorp.github.io/), a third-party tool that is against the game's terms. Use it at your own risk.
 
-**Status: 0.8.16, early but working.** Tested on a phone: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself, and the Linux version is new: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
+**Status: 0.9.0, early but working.** Tested on a phone, a Windows PC and a Steam Deck: one-tap play, the one-time password box, picking and switching monitors, ending the stream, the update buttons, and Play anywhere on mobile data. Not tested yet on the Retroid Pocket Duo itself: reports welcome. What changed in each version: [CHANGELOG.md](CHANGELOG.md) (also in each release's notes).
 
 ## Contents
 
-[What it does](#what-it-does) · [What you need](#what-you-need) · [Set up the PC](#set-up-the-pc-once) · [Linux PC](#on-a-linux-pc) · [Set up the handheld](#set-up-the-handheld-or-phone-once) · [Updating](#updating) · [Playing away from home](#playing-away-from-home) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Building](#building) · [Credits](#credits-and-license)
+[What it does](#what-it-does) · [What you need](#what-you-need) · [Windows guide](#windows-guide) · [Linux guide](#linux-guide) · [Steam Deck](#steam-deck) · [Set up the handheld](#set-up-the-handheld-or-phone-once) · [Updating](#updating) · [Playing away from home](#playing-away-from-home) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Building](#building) · [Credits](#credits-and-license)
 
 ## What it does
 
@@ -42,46 +42,63 @@ PC: DS-XIV Desktop (+ its own Sunshine) ── stream ──▶ DS-XIV: game scr
 
 ## What you need
 
-- **A Windows 10 or 11 PC** with FFXIV installed. Nothing else to install: DS-XIV Desktop brings its own streaming server. A graphics card from the last several years (NVIDIA, AMD or Intel) handles the video.
-- **Or a Linux PC** (x64) running FFXIV through Steam (Proton) or XIVLauncher.Core, with [Sunshine](https://github.com/LizardByte/Sunshine) installed (from your distribution, Discover/Flathub, or an AppImage). See [On a Linux PC](#on-a-linux-pc).
+- **A Windows 10 or 11 PC**, or **a Linux PC** (x64, including the **Steam Deck**), with FFXIV installed.
 - **An Android device**: a dual-screen handheld like the Retroid Pocket Duo, or any phone (Android 5.0 or newer).
 - **For the companion screen:** [XIVLauncher](https://goatcorp.github.io/) with Dalamud and the [XIV Duo](https://github.com/NoName4U/XIV-Duo) plugin. The stream itself works without them.
-- **For the controller (Windows):** the **ViGEmBus** driver on the PC (DS-XIV Desktop tells you if it's missing and links it). It lets the PC see the handheld's controller as an Xbox controller. Its author has retired it, but it still works on Windows 10 and 11, and the streaming server DS-XIV uses needs it.
 - **For Play anywhere:** a free [Tailscale](https://tailscale.com/) account (a Google, Microsoft, Apple or GitHub login works).
 
-## Set up the PC (once)
+Everything else (the streaming server, the controller driver) DS-XIV Desktop installs or sets up for you.
 
-1. Download **DS-XIV-Desktop-(version).zip** from the [latest release](https://github.com/NoName4U/DS-XIV/releases/latest), unzip it somewhere permanent, and run **DSXIVDesktop.exe**. Windows may warn because it isn't signed: **More info → Run anyway**.
-2. When Windows Firewall asks about **DSXIVDesktop** or **sunshine**, allow **Private networks**.
-3. In DS-XIV Desktop's **Settings**, pick how FFXIV starts (**Steam** is the default) and, if FFXIV opens on a monitor other than your main one, pick that monitor under **Stream this monitor**.
-4. If DS-XIV Desktop says the **ViGEmBus** controller driver is missing, install it from its link. Without it the controller doesn't work in game.
+<p align="center">
+  <img alt="DS-XIV Desktop: the pairing code" src="docs/screenshots/desktop-pairing.png" width="440">
+  <img alt="DS-XIV Desktop: Play anywhere" src="docs/screenshots/desktop-play-anywhere.png" width="440">
+</p>
+
+## Windows guide
+
+1. Download **DS-XIV-Desktop-(version).zip** from the [latest release](https://github.com/NoName4U/DS-XIV/releases/latest), unzip it somewhere you own (for example `Documents\DS-XIV-Desktop`, not Program Files, so it can update itself), and run **DSXIVDesktop.exe**. Windows may warn because it isn't signed: **More info → Run anyway**.
+2. When Windows Firewall asks about **DSXIVDesktop** or **sunshine**, allow **Private networks**. Nothing else to install for the stream: DS-XIV Desktop brings its own Sunshine.
+3. **Controller:** if **Home → Status → Controller** is red, click **Install driver**. DS-XIV Desktop downloads **ViGEmBus** (the driver that lets the PC see the handheld's controller as an Xbox controller) and installs it; Windows asks once to allow it. ViGEmBus is retired by its author but still works on Windows 10 and 11, and it's what Sunshine uses.
+4. In **Settings**, pick how FFXIV starts (**Steam** is the default; also **XIVLauncher** or the **official launcher**) and, if FFXIV opens on a monitor other than your main one, pick it under **Stream this monitor**.
 5. **XIVLauncher:** turn on **Log in automatically**. If your account uses a one-time password, also turn on **Enable XL Authenticator app/OTP macro support**.
 6. **XIV Duo plugin** (for the companion): install it in game from its plugin repository; see the [XIV Duo README](https://github.com/NoName4U/XIV-Duo#install).
+7. Turn on **Settings → Start DS-XIV Desktop with Windows** so it's always ready. It lives in the tray.
 
-**Play anywhere** (optional, for away from home): in DS-XIV Desktop's **Play anywhere** page, click **Set up** and sign in with a free Tailscale account (Google, Microsoft, Apple or GitHub logins work). Then do the handheld's part below.
+Then [set up the handheld](#set-up-the-handheld-or-phone-once).
 
-DS-XIV Desktop lives in the tray. Turn on **Start DS-XIV Desktop with Windows** in Settings so it's always ready.
+## Linux guide
 
-### On a Linux PC
+Works on desktop Linux (KDE, GNOME, Cinnamon, XFCE...) and the Steam Deck. FFXIV can run through **Steam** (Proton) or **XIVLauncher.Core** (its Flatpak too).
 
-1. Sunshine: click **Install Sunshine** in **Settings → Linux setup** and DS-XIV Desktop downloads and starts it (from Flathub, or its AppImage). Or install it yourself from your distribution (best: it can use KMS capture), Discover, or its [releases page](https://github.com/LizardByte/Sunshine/releases). Don't set it up: DS-XIV Desktop runs its own copy with its own settings and ports, and leaves yours alone. It finds the package, the Flatpak or an AppImage in your home folder or Downloads by itself; if not, use **Settings → Linux setup → Search** (or **Choose...** to pick it).
-2. Download **DS-XIV-Desktop-Linux-(version).tar.gz**, extract it somewhere permanent (for example `~/Applications`), and run **DSXIVDesktop**. It adds itself to your app menu.
-3. In **Settings → Linux setup**, click **Fix** next to anything red. Each asks for your password once (on the Steam Deck, set one first: type `passwd` in Konsole):
+1. Download **DS-XIV-Desktop-Linux-(version).tar.gz** from the [latest release](https://github.com/NoName4U/DS-XIV/releases/latest), extract it somewhere permanent (for example `~/Applications`), and run **DSXIVDesktop**. It adds itself to your app menu.
+2. **Sunshine** (the streaming server): click **Install Sunshine** in **Settings → Linux setup**. DS-XIV Desktop installs it as a Flatpak for your user (no password). If you already have Sunshine (distribution package, Flatpak or AppImage), it finds it; just don't set it up, DS-XIV Desktop runs it with its own settings and ports. If it says **Update Sunshine**, click it: that version has a bug that can stop streams from starting.
+3. In **Settings → Linux setup**, click **Fix** next to anything red. Each asks for your password once:
    - **Virtual controller** lets the handheld's controller work in game (a udev rule for `/dev/uinput`).
-   - **Firewall** lets the handheld reach this PC, if a firewall (firewalld) is on: it opens only DS-XIV's ports.
+   - **Firewall** opens only DS-XIV's ports, if a firewall (firewalld) is on. With ufw, allow the [ports](#ports) yourself.
    - **Screen capture** lets Sunshine capture the screen, if it can't yet.
-4. Pick how FFXIV starts: **Steam** (Proton) or **XIVLauncher** (XIVLauncher.Core; its Flatpak works too). The one-time password works with XIVLauncher.Core the same way.
-5. If you use a firewall (ufw, firewalld), allow TCP 11438 and the stream ports from your home network ([Ports](#ports)), or use Play anywhere.
+4. The first stream may ask to **share your screen** (KDE and GNOME on Wayland): allow it, and tick **remember** if offered so it doesn't ask again.
+5. Pick how FFXIV starts in **Settings**: **Steam** or **XIVLauncher**. The one-time password box works with XIVLauncher.Core too.
+6. Turn on **Settings → Start DS-XIV Desktop with Linux**. The tray icon needs a desktop with a tray (KDE, Cinnamon, XFCE; GNOME needs the AppIndicator extension); without one, closing the window quits.
 
-The rest is the same as on Windows. The tray icon needs a desktop with a tray (KDE, Cinnamon, XFCE; GNOME needs the AppIndicator extension); without one, closing the window quits.
+Then [set up the handheld](#set-up-the-handheld-or-phone-once).
+
+### Steam Deck
+
+The Linux guide above, plus:
+
+- Use **Desktop Mode** (Steam button → Power → Switch to Desktop): that's where DS-XIV Desktop runs and has been tested.
+- The **Fix** buttons need a password. The Deck has none until you set one: open **Konsole** and type `passwd`.
+- Keep the Deck plugged in while it streams. For the best stream, use a dock with Ethernet, or 5 GHz Wi-Fi.
 
 ## Set up the handheld or phone (once)
 
 1. Download **DS-XIV-(version).apk** from the same release and install it (allow "Install unknown apps").
-2. Open DS-XIV. It offers to **pair with DS-XIV Desktop**: on the same Wi-Fi as the PC, pick your PC and type the 6-digit code DS-XIV Desktop shows. (Later: **Settings → DS-XIV companion → DS-XIV Desktop: pair with a code**.)
+2. Open DS-XIV. It offers to **pair with DS-XIV Desktop**: on the same Wi-Fi as the PC, pick your PC and type the 6-digit code DS-XIV Desktop shows on its Home page. (Later: **Settings → DS-XIV Desktop → Manage**.)
 3. Tap your PC in the list. FFXIV starts and the stream opens.
 4. The first time the companion opens, type the XIV Duo pairing key that `/xivduo` shows in game.
-5. **Play anywhere** (optional): at home, open **Settings → DS-XIV companion → Play anywhere** and tap **Set up**, then **Sign in on the PC** and sign in with the same Tailscale account as the PC. When it says **Ready**, the app reaches the PC from any network by itself.
+5. **Play anywhere** (optional): at home, click **Set up** in DS-XIV Desktop's **Play anywhere** page and sign in with a free Tailscale account. On the handheld, open **Settings → Play anywhere**, tap **Set up**, then **Sign in on the PC**, with the same account. When it says **Ready**, the app reaches the PC from any network by itself.
+
+**More than one PC** (say a Windows PC and a Steam Deck): pair with each. **Settings → DS-XIV Desktop → Manage** lists every paired PC with its own **Unpair** button, and DS-XIV Desktop's Home lists every paired device with **Forget**.
 
 ## Updating
 
@@ -97,7 +114,7 @@ Update both together: each release has both programs with the same version numbe
 **Play anywhere** is [Tailscale](https://tailscale.com/), built into both programs. Your handheld and PC join a private network that only your own devices are on, and the stream goes straight between them, encrypted end to end. There's no router to configure, no ports opened to the internet, and no VPN app or VPN icon on the handheld: only DS-XIV's own traffic uses it.
 
 - **Set it up once, at home** (steps above). After that there's nothing to do: at home the app streams over Wi-Fi as usual, and away from home it finds the PC through Tailscale by itself.
-- **Direct or relayed:** **Settings → DS-XIV companion → Play anywhere** shows whether the connection is direct (best) or goes through a Tailscale relay (works, but slower). If Windows Firewall asks about **dsxiv-net**, allow it: that helps it connect directly.
+- **Direct or relayed:** **Settings → Play anywhere** shows whether the connection is direct (best) or goes through a Tailscale relay (works, but slower). If Windows Firewall asks about **dsxiv-net**, allow it: that helps it connect directly.
 - **Mobile data use** depends on the stream's bitrate (in the app's settings): about **9 GB an hour at 20 Mbps**, 4.5 GB at 10 Mbps, 2.2 GB at 5 Mbps. On a handheld screen, 8 to 10 Mbps still looks good.
 - **Without Tailscale:** DS-XIV Desktop can instead ask your router to open its ports (UPnP). That depends on the router and the internet provider, and many don't allow it.
 
@@ -105,11 +122,17 @@ Update both together: each release has both programs with the same version numbe
 
 | What you see | What to do |
 |---|---|
-| "Couldn't reach DS-XIV Desktop" | Make sure DS-XIV Desktop is running (tray icon) and the device is on the same Wi-Fi, or Play anywhere says **Ready**. If Windows Firewall asked about DSXIVDesktop or sunshine, allow it. |
-| The controller doesn't work in game | Install the **ViGEmBus** driver from the link in DS-XIV Desktop. |
-| The stream shows the wrong monitor | Tap the **▣ Monitor** button in the stream and pick the one FFXIV is on. |
+| "Couldn't reach DS-XIV Desktop" | Make sure DS-XIV Desktop is running (tray icon) and the device is on the same Wi-Fi, or Play anywhere says **Ready**. If Windows Firewall asked about DSXIVDesktop or sunshine, allow it. On Linux, click **Fix** next to Firewall. |
+| "This device isn't paired with ..." or FFXIV doesn't start but the stream does | The phone's pairing with that PC was removed (on the PC with Forget, or a reinstall). Pair again: **Settings → DS-XIV Desktop → Manage**, then type the PC's code. |
+| "Stream server restarting" | A setting changed on the PC (or DS-XIV Desktop just started), so its Sunshine restarts. The app waits and starts the stream again by itself. |
+| The controller doesn't work in game | Windows: **Install driver** next to Controller in DS-XIV Desktop. Linux: **Fix** next to Virtual controller. |
+| The stream shows the wrong monitor | Tap **Monitor** in the stream (or the PC monitor tile on the home screen) and pick the one FFXIV is on. |
+| A monitor is missing from the list | Wait a few seconds after DS-XIV Desktop starts and try again: Sunshine lists the monitors once it's up. |
+| Linux: the stream doesn't start, Sunshine log says "Hang detected" | Click **Update Sunshine** in **Settings → Linux setup** (a Sunshine bug, fixed in the version it installs). |
+| Linux: black screen or no stream | Allow the screen-sharing prompt on the PC, or click **Fix** next to Screen capture. |
 | XIVLauncher waits for a one-time password | Type it in the box that pops up on the device. If no box appears, turn on **Enable XL Authenticator app/OTP macro support** in XIVLauncher. |
 | FFXIV doesn't close | If XIVLauncher or Steam runs as administrator, Windows won't let DS-XIV Desktop close the game. Run them normally. |
+| DS-XIV Desktop warns that another PC also uses UPnP | Two PCs at home both ask the router to open DS-XIV's ports; the router opens each port for one PC only, so away from home only one answers. Use Play anywhere (it works for every PC), or turn UPnP off on one of them. At home both work either way. |
 | Stutters or blocky video away from home | Lower the **video bitrate** in the app's settings, and check whether Play anywhere says direct or relay. |
 | Anything else | DS-XIV Desktop's **Open log folder** button opens its log. [Open an issue](https://github.com/NoName4U/DS-XIV/issues) with what happened and the log. |
 
@@ -125,7 +148,7 @@ The gear on the home screen (or **Y** on a controller).
 
 | Setting | What it does |
 |---|---|
-| DS-XIV Desktop | Pairs with DS-XIV Desktop with a code (or unpairs). |
+| DS-XIV Desktop | Pairs with DS-XIV Desktop with a code, and lists the paired PCs, each with Unpair. |
 | Play anywhere | Sets up the built-in Tailscale connection for away from home. |
 | PC monitor | Which of the PC's monitors to stream. |
 | Start FFXIV by itself | Starts FFXIV when you open the PC. Only once per app launch, so quitting a stream returns to the list. |
@@ -155,7 +178,7 @@ The gear on the home screen (or **Y** on a controller).
 
 ## Ports
 
-DS-XIV Desktop uses TCP 11438 (the app's link) and UDP 11439 (finding the PC on Wi-Fi). Its Sunshine uses base port 50989 (TCP 50984, 50989, 50990, 51010; UDP 50998-51000), or the next free base if that's taken, away from the ports a separately installed Sunshine or Apollo uses. The XIV Duo plugin uses 11436. With the router (UPnP) option on, the router is asked to forward these. **Play anywhere** needs no open ports: its helper (`dsxiv-net`) makes these same ports reachable on your tailnet only, and the app opens them on the handheld's 127.0.0.1.
+DS-XIV Desktop uses TCP 11438 (the app's link) and UDP 11439 (finding the PC on Wi-Fi). Its Sunshine uses base port 50989 (TCP 50984, 50989, 50990, 51010; UDP 50998-51000), or the next free base if that's taken, away from the ports a separately installed Sunshine or Apollo uses. A new install also skips the base another DS-XIV PC on the home network uses; a PC keeps its base after that, since the handhelds paired with it know it. The XIV Duo plugin uses 11436. With the router (UPnP) option on, the router is asked to forward these. **Play anywhere** needs no open ports: its helper (`dsxiv-net`) makes these same ports reachable on your tailnet only, and the app opens them on the handheld's 127.0.0.1.
 
 ## Building
 

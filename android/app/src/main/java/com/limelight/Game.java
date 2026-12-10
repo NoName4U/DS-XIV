@@ -493,7 +493,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             @Override
             public void run() {
                 Toast.makeText(Game.this, "FFXIV can't start by itself: DS-XIV Desktop on this PC doesn't know this device. "
-                        + "Pair with the code it shows (Settings → DS-XIV companion → pair with a code).", Toast.LENGTH_LONG).show();
+                        + "Pair with the code it shows (Settings → DS-XIV Desktop → Pair).", Toast.LENGTH_LONG).show();
             }
         });
     }

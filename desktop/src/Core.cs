@@ -784,7 +784,7 @@ namespace DsxivDesktop
         {
             if (unpairedName == null || DateTime.UtcNow - unpairedUtc > TimeSpan.FromMinutes(20)) return null;
             return unpairedName + " tried to connect, but it isn't paired with this PC (it may have paired with another PC since), "
-                + "so it can't start FFXIV here. On it: Settings → DS-XIV companion → pair with a code, and type the code shown here.";
+                + "so it can't start FFXIV here. On it: Settings → DS-XIV Desktop → Pair, and type the code shown here.";
         }
 
         /// <summary>forgets one paired device: its DS-XIV pairing and its Sunshine pairing (by its name)</summary>

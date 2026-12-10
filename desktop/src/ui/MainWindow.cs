@@ -254,7 +254,7 @@ namespace DsxivDesktop.Ui
             devices = new StackPanel { Spacing = 8 };
             var pair = Card(
                 T("PAIR A DEVICE", "label"),
-                T("In the DS-XIV app: Settings → DS-XIV companion → pair with a code, on the same Wi-Fi as this PC. Type:", "muted"),
+                T("In the DS-XIV app: Settings → DS-XIV Desktop → Pair, on the same Wi-Fi as this PC. Type:", "muted"),
                 code, codeBar, codeHint,
                 Row(10, B("New code", () => core.NewCode()), B("Forget all devices", ForgetDevices, "danger")),
                 Divider(),
@@ -462,7 +462,7 @@ namespace DsxivDesktop.Ui
 
             page.Children.Add(Card(
                 T("HOW IT WORKS", "label"),
-                T("DS-XIV has Tailscale built in. Sign in here and in the DS-XIV app (Settings → DS-XIV companion → Play anywhere) "
+                T("DS-XIV has Tailscale built in. Sign in here and in the DS-XIV app (Settings → Play anywhere) "
                   + "with the same free Tailscale account; a Google, Microsoft, Apple or GitHub login works. Your devices then form a "
                   + "private network that only they are on, and the stream goes straight between them, encrypted. At home the app "
                   + "still streams over Wi-Fi; away from home it finds this PC through Tailscale by itself.", "muted"),
