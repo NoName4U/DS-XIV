@@ -85,28 +85,83 @@ public final class DesktopLink {
                             || !matches(how, o.optString("pcName", ""), o.optString("lan", ""), o.optString("public", ""), host, name)) {
                         continue;
                     }
-                    SharedPreferences.Editor e = prefs.edit().clear();
-                    java.util.Iterator<String> keys = o.keys();
-                    while (keys.hasNext()) {
-                        String k = keys.next();
-                        Object v = o.get(k);
-                        if (v instanceof Boolean) {
-                            e.putBoolean(k, (Boolean) v);
-                        } else if (v instanceof Integer) {
-                            e.putInt(k, (Integer) v);
-                        } else if (v instanceof Long) {
-                            e.putLong(k, (Long) v);
-                        } else {
-                            e.putString(k, String.valueOf(v));
-                        }
-                    }
-                    e.apply();
+                    load(o);
                     return true;
                 } catch (JSONException ignored) {
                 }
             }
         }
         return false;
+    }
+
+    /** Makes a saved PC the PC in use. */
+    private void load(JSONObject o) throws JSONException {
+        SharedPreferences.Editor e = prefs.edit().clear();
+        java.util.Iterator<String> keys = o.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            Object v = o.get(k);
+            if (v instanceof Boolean) {
+                e.putBoolean(k, (Boolean) v);
+            } else if (v instanceof Integer) {
+                e.putInt(k, (Integer) v);
+            } else if (v instanceof Long) {
+                e.putLong(k, (Long) v);
+            } else {
+                e.putString(k, String.valueOf(v));
+            }
+        }
+        e.apply();
+    }
+
+    /** A PC this device is paired with. */
+    public static final class PairedPc {
+        public final String key;
+        public final String name;
+        public final String lan;
+
+        PairedPc(String key, String name, String lan) {
+            this.key = key;
+            this.name = name;
+            this.lan = lan;
+        }
+    }
+
+    /** Every PC this device is paired with, by name. */
+    public List<PairedPc> pairedPcs() {
+        remember(); // the PC in use, in case it was paired before it was saved
+        List<PairedPc> out = new java.util.ArrayList<PairedPc>();
+        for (java.util.Map.Entry<String, ?> en : saved.getAll().entrySet()) {
+            try {
+                JSONObject o = new JSONObject(String.valueOf(en.getValue()));
+                if (!o.optString("token", "").isEmpty()) {
+                    String name = o.optString("pcName", "");
+                    out.add(new PairedPc(en.getKey(), name.isEmpty() ? en.getKey() : name, o.optString("lan", "")));
+                }
+            } catch (JSONException ignored) {
+            }
+        }
+        java.util.Collections.sort(out, new java.util.Comparator<PairedPc>() {
+            @Override
+            public int compare(PairedPc a, PairedPc b) {
+                return a.name.compareToIgnoreCase(b.name);
+            }
+        });
+        return out;
+    }
+
+    /** Makes a PC from pairedPcs() the PC in use (to unpair it). True if it's still saved. */
+    public boolean useSaved(String key) {
+        try {
+            String json = saved.getString(key, null);
+            if (json == null) {
+                return false;
+            }
+            load(new JSONObject(json));
+            return isPaired();
+        } catch (JSONException e) {
+            return false;
+        }
     }
 
     private static boolean matches(int how, String pcName, String lan, String pub, String host, String name) {

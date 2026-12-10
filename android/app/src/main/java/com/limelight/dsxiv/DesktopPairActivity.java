@@ -158,35 +158,10 @@ public class DesktopPairActivity extends Activity {
         status = text("", 15, false);
         col.addView(status);
 
-        DesktopLink link = new DesktopLink(this);
-        if (link.isPaired()) {
-            col.addView(text("Currently paired with " + (link.pcName().isEmpty() ? "a PC" : link.pcName())
-                    + ". Pairing again replaces it.", 14, false));
-            Button forget = new Button(this);
-            forget.setText("Unpair DS-XIV Desktop");
-            forget.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    v.setEnabled(false);
-                    status.setText("Unpairing...");
-                    new Thread(new Runnable() {
-                        @Override
-                        public void run() {
-                            final boolean told = new DesktopLink(DesktopPairActivity.this).unpair();
-                            runOnUiThread(new Runnable() {
-                                @Override
-                                public void run() {
-                                    status.setText(told
-                                            ? "Unpaired. DS-XIV Desktop forgot this device too. The PC stays in the app's list; long-press it there to remove it."
-                                            : "Unpaired here. The PC didn't answer: to remove this device there, use Forget in DS-XIV Desktop. The PC stays in the app's list; long-press it there to remove it.");
-                                }
-                            });
-                        }
-                    }).start();
-                }
-            });
-            col.addView(forget, wrap());
-        }
+        pairedList = new LinearLayout(this);
+        pairedList.setOrientation(LinearLayout.VERTICAL);
+        col.addView(pairedList);
+        showPaired();
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(col);
@@ -342,6 +317,54 @@ public class DesktopPairActivity extends Activity {
         unbindService(serviceConnection);
     }
 
+    private LinearLayout pairedList;
+
+    /** The PCs this device is paired with, each with Unpair. */
+    private void showPaired() {
+        pairedList.removeAllViews();
+        List<DesktopLink.PairedPc> pcs = new DesktopLink(this).pairedPcs();
+        if (pcs.isEmpty()) {
+            return;
+        }
+        pairedList.addView(text(pcs.size() == 1 ? "Paired PC" : "Paired PCs", 17, true));
+        pairedList.addView(text("Pairing with another PC adds it here. Pairing again with one of these replaces its pairing.", 14, false));
+        for (final DesktopLink.PairedPc pc : pcs) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView label = text(pc.name + (pc.lan.isEmpty() ? "" : "  ·  " + pc.lan), 15, false);
+            row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            Button unpair = new Button(this);
+            unpair.setText("Unpair");
+            unpair.setContentDescription("Unpair " + pc.name);
+            unpair.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    v.setEnabled(false);
+                    status.setText("Unpairing " + pc.name + "...");
+                    new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            DesktopLink link = new DesktopLink(DesktopPairActivity.this);
+                            final boolean told = link.useSaved(pc.key) && link.unpair();
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    status.setText(told
+                                            ? "Unpaired " + pc.name + ". DS-XIV Desktop forgot this device too. The PC stays in the app's list; long-press it there to remove it."
+                                            : "Unpaired " + pc.name + " here. The PC didn't answer: to remove this device there, use Forget in DS-XIV Desktop. The PC stays in the app's list; long-press it there to remove it.");
+                                    showPaired();
+                                }
+                            });
+                        }
+                    }).start();
+                }
+            });
+            row.addView(unpair, wrap());
+            pairedList.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+    }
+
     private TextView text(String s, int sp, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
@@ -460,6 +483,7 @@ public class DesktopPairActivity extends Activity {
                         status.setTextColor(success ? Color.rgb(40, 150, 70) : Color.rgb(200, 60, 50));
                         status.setText(message);
                         if (success) {
+                            showPaired();
                             pairButton.setText("Done");
                             pairButton.setOnClickListener(new View.OnClickListener() {
                                 @Override

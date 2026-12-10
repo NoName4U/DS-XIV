@@ -75,8 +75,14 @@ public class SettingsActivity extends Activity {
         // ---- DS-XIV
         final DesktopLink link = new DesktopLink(c);
         LinearLayout ds = section(c, "DS-XIV");
-        item(c, ds, "DS-XIV Desktop", link.isPaired() ? "Paired · tap to pair again or unpair" : "Not paired · pair with the 6-digit code",
-                link.isPaired() ? Ui.GOOD_TEXT : Ui.WARN, "Manage", new Runnable() {
+        java.util.List<DesktopLink.PairedPc> paired = link.pairedPcs();
+        StringBuilder names = new StringBuilder();
+        for (DesktopLink.PairedPc p : paired) {
+            names.append(names.length() == 0 ? "" : ", ").append(p.name);
+        }
+        item(c, ds, "DS-XIV Desktop", paired.isEmpty() ? "Not paired · pair with the 6-digit code"
+                        : "Paired with " + names + " · pair another PC or unpair",
+                paired.isEmpty() ? Ui.WARN : Ui.GOOD_TEXT, "Manage", new Runnable() {
                     @Override
                     public void run() {
                         startActivity(new Intent(SettingsActivity.this, DesktopPairActivity.class));
