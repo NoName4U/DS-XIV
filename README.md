@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/png/lockup-horizontal.png">
-    <img alt="DS XIV" src="assets/branding/png/lockup-horizontal-dark-text.png" width="420">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/png/lockup-for-dark-bg.png">
+    <img alt="DS XIV" src="assets/branding/png/lockup-for-light-bg.png" width="420">
   </picture>
 </p>
 
@@ -185,7 +185,7 @@ Release APKs are signed with `android/app/dsxiv-test.keystore` (password `dsxivt
 
 ## Logo
 
-The DS XIV logo (the two screens and the crystal cluster) and its files are in [assets/branding](assets/branding): app icons, SVGs, the wordmark and its colors.
+The DS XIV logo (the two screens, the aetheryte and the hotbar) and its files are in [assets/branding](assets/branding): app icons, SVGs, the wordmark and its colors.
 
 ## Credits and license
 

@@ -307,8 +307,8 @@ public final class HomeScreen {
         i.setImageResource(R.drawable.dsx_lockup);
         i.setAdjustViewBounds(true);
         i.setContentDescription("DS XIV");
-        // the lockup is 908 x 240
-        i.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, heightDp * 908f / 240f), Ui.dp(c, heightDp)));
+        // the lockup is 724 x 240
+        i.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, heightDp * 724f / 240f), Ui.dp(c, heightDp)));
         return i;
     }
 
