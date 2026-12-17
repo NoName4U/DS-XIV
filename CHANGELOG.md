@@ -2,11 +2,14 @@
 
 Each release's notes on GitHub come from its section here.
 
-## [0.9.3] - unreleased
+## [0.9.3] - 2026-12-17
 
 ### On the handheld
 - **Pairing uses your Wi-Fi when the PC is on it.** If Play anywhere is on and the PC also shows up on the same Wi-Fi, Pair now goes over the Wi-Fi. Before, it could go through Play anywhere instead, and fail when the PC had Play anywhere turned off (the 6-digit code went through, the stream pairing didn't). If you tap the Play anywhere entry yourself, that's still what's used.
 - **Play anywhere as a fallback.** If pairing over the Wi-Fi fails and the PC is also listed through Play anywhere, the app tries once more that way by itself. On Wi-Fi that keeps devices apart (hotels, work, school), the PC doesn't show up on the Wi-Fi at all, so Play anywhere is used straight away, as before.
+
+### DS-XIV Desktop
+- No changes, only the version number.
 
 ## [0.9.2] - 2026-12-10
 
