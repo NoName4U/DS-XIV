@@ -2,7 +2,7 @@
 
 Each release's notes on GitHub come from its section here.
 
-## [0.9.4] - unreleased
+## [0.9.4] - 2026-12-17
 
 ### On the handheld
 - **Typing on two screens (Retroid Pocket Duo, AYN Thor).** Android's keyboard always opened on the top screen and typed into the game, even when you'd tapped a box in the companion. DS-XIV now has its own keyboard on the bottom screen, with a line saying where it types:
@@ -11,6 +11,9 @@ Each release's notes on GitHub come from its section here.
   - The one-time password box stays on the top screen, with a number pad on the bottom screen.
   - When it types into the top screen (the game, the one-time password), the keyboard fills the whole bottom screen for bigger keys. Tap **Half** for the smaller one that leaves the companion in view, or **Full** to go back; it remembers your choice.
 - On one screen, nothing changes: Android's keyboard is used as before.
+
+### DS-XIV Desktop
+- No changes, only the version number.
 
 ## [0.9.3] - 2026-12-17
 
