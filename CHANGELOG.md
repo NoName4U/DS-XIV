@@ -2,7 +2,7 @@
 
 Each release's notes on GitHub come from its section here.
 
-## [0.9.4.3] - unreleased
+## [0.9.4.3] - 2026-12-17
 
 ### On the handheld
 - **Fixed: the a–l row was missing from the keyboard when typing into the companion** (like XIV Duo's pairing key). The 0.9.4.1 fix for the stretched row squashed that row to nothing in the smaller keyboard.
