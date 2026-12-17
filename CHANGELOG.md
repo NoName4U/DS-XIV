@@ -2,6 +2,12 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.9.4.2] - unreleased
+
+### On the handheld
+- **Swap now moves the companion to the top screen too.** With the game on the second screen (Swap, or "Game on the second screen"), the companion opens on the main screen instead of leaving the app's own screen there. Android only lets the companion's usual window go on a second screen, so on the main screen it opens as its own screen. It still never takes the controller, which keeps playing the game.
+- If the companion can't be shown on the other screen at all, the stream's buttons (End, Swap, Monitor, Keyboard) move to the slide-in panel on the game's screen, so you're never left without them.
+
 ## [0.9.4.1] - 2026-12-17
 
 ### On the handheld

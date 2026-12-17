@@ -475,7 +475,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             @Override
             public void run() {
                 if (companionScreens != null) {
-                    companionScreens.showNumberPad("One-time password: it fills in the box on the top screen", padKeys);
+                    companionScreens.showNumberPad("One-time password: it fills in the box on the other screen", padKeys);
                 }
             }
         };

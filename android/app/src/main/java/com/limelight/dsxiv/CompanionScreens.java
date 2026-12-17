@@ -1,6 +1,8 @@
 package com.limelight.dsxiv;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
+import android.content.Intent;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -52,6 +54,9 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private CompanionPresentation presentation;
+    /** the companion on the main screen while the game is on the second one (see CompanionTopActivity) */
+    private CompanionTopActivity top;
+    private boolean topLaunching;
     private View edge;
     private TextView hint;
     private FrameLayout panel;
@@ -170,6 +175,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             displayManager.unregisterDisplayListener(this);
         }
         dismissPresentation();
+        finishTop();
         removePanel();
         removeEdge();
         removeHint();
@@ -180,14 +186,28 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             return;
         }
         Display second = config.enabled ? findSecondDisplay() : null;
+        boolean shown = false;
         if (second != null) {
+            if (second.getDisplayId() == Display.DEFAULT_DISPLAY) {
+                // the game is on the second screen: Android shows Presentations only on second screens, so the companion
+                // goes on the main screen as an activity
+                dismissPresentation();
+                shown = showOnMain();
+            } else {
+                finishTop();
+                shown = showPresentation(second);
+            }
+        } else {
+            dismissPresentation();
+            finishTop();
+        }
+        if (shown) {
             // the other screen has the buttons
             removePanel();
             removeEdge();
             removeHint();
-            showPresentation(second);
         } else {
-            dismissPresentation();
+            // one screen, or the other screen wouldn't take the companion: the side panel has the buttons
             addEdge();
             showHintOnce();
         }
@@ -203,7 +223,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             handler.removeCallbacks(selectHeld);
-            if (presentation == null) {
+            if (edge != null) {
                 handler.postDelayed(selectHeld, SELECT_HOLD_MS);
             }
         } else if (event.getAction() == KeyEvent.ACTION_UP) {
@@ -214,7 +234,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
     private final Runnable selectHeld = new Runnable() {
         @Override
         public void run() {
-            if (started && presentation == null) {
+            if (started && edge != null) {
                 togglePanel();
             }
         }
@@ -246,6 +266,9 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             if (presentation != null) {
                 presentation.setStats(text, good);
             }
+            if (top != null) {
+                top.setStats(text, good);
+            }
             if (panelView != null) {
                 panelView.setStats(text, good);
             }
@@ -275,18 +298,115 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
 
     // ---- second screen ----
 
-    private void showPresentation(Display display) {
+    /** True when the companion is on that screen. */
+    private boolean showPresentation(Display display) {
         if (presentation != null && presentation.getDisplay().getDisplayId() == display.getDisplayId()) {
-            return;
+            return true;
         }
         dismissPresentation();
         try {
             presentation = new CompanionPresentation(game, display, url, actions(true));
             presentation.show();
             Log.i(TAG, "Companion on display " + display.getDisplayId() + " (" + display.getName() + ")");
+            return true;
         } catch (RuntimeException e) { // BadTokenException, InvalidDisplayException, or a screen that won't take it
             Log.w(TAG, "Couldn't show the companion on display " + display.getDisplayId(), e);
             presentation = null;
+            return false;
+        }
+    }
+
+    // ---- the companion on the main screen (the game is on the second one) ----
+
+    /** Opens the companion on the main screen; true when it's there or on its way. */
+    private boolean showOnMain() {
+        if (top != null || topLaunching) {
+            return true;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return false;
+        }
+        CompanionTopActivity.owner = this;
+        Intent i = new Intent(game, CompanionTopActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        ActivityOptions o = ActivityOptions.makeBasic();
+        o.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+        try {
+            game.startActivity(i, o.toBundle());
+            topLaunching = true;
+            Log.i(TAG, "Companion on the main screen");
+            handler.postDelayed(topNeverCame, 6000);
+            return true;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Couldn't open the companion on the main screen", e);
+            CompanionTopActivity.owner = null;
+            return false;
+        }
+    }
+
+    /** Android didn't open it after all: put the buttons in the side panel on the game's screen. */
+    private final Runnable topNeverCame = new Runnable() {
+        @Override
+        public void run() {
+            if (started && topLaunching && top == null) {
+                Log.w(TAG, "The companion didn't open on the main screen");
+                topLaunching = false;
+                addEdge();
+            }
+        }
+    };
+
+    private void finishTop() {
+        handler.removeCallbacks(topNeverCame);
+        topLaunching = false;
+        if (CompanionTopActivity.owner == this) {
+            CompanionTopActivity.owner = null;
+        }
+        if (top != null) {
+            CompanionTopActivity t = top;
+            top = null;
+            t.finish();
+        }
+    }
+
+    boolean isStarted() {
+        return started;
+    }
+
+    String companionUrl() {
+        return url;
+    }
+
+    CompanionView.Actions secondScreenActions() {
+        return actions(true);
+    }
+
+    Activity gameActivity() {
+        return game;
+    }
+
+    void onTopShown(CompanionTopActivity a) {
+        topLaunching = false;
+        handler.removeCallbacks(topNeverCame);
+        if (!started) {
+            a.finish();
+            return;
+        }
+        top = a;
+        removePanel();
+        removeEdge();
+        removeHint();
+    }
+
+    /** The main-screen companion closed (the stream ended, or something else took that screen). */
+    void onTopGone(CompanionTopActivity a) {
+        if (top != a) {
+            return;
+        }
+        top = null;
+        if (started) {
+            // keep End and Swap within reach: the side panel on the game's screen
+            addEdge();
         }
     }
 
@@ -418,7 +538,10 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
 
     /** The keyboard along the bottom of the second screen (null with one screen) */
     private com.limelight.dsxiv.ui.DsxKeyboard secondScreenKeyboard() {
-        return presentation != null && presentation.isShowing() ? presentation.keyboard() : null;
+        if (presentation != null && presentation.isShowing()) {
+            return presentation.keyboard();
+        }
+        return top != null ? top.keyboard() : null;
     }
 
     public boolean hasSecondScreen() {

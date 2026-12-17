@@ -206,6 +206,17 @@
             android:resizeableActivity="true"
             android:label="Settings" />
         <activity
+            android:name=".dsxiv.CompanionTopActivity"
+            android:exported="false"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection"
+            android:resizeableActivity="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.companion"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/StreamTheme"
+            android:label="Companion" />
+        <activity
             android:name=".dsxiv.ui.CompanionActivity"
             android:exported="false"
             android:resizeableActivity="true"
