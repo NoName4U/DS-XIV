@@ -2,6 +2,15 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.9.4] - unreleased
+
+### On the handheld
+- **Typing on two screens (Retroid Pocket Duo, AYN Thor).** Android's keyboard always opened on the top screen and typed into the game, even when you'd tapped a box in the companion. DS-XIV now has its own keyboard on the bottom screen, with a line saying where it types:
+  - Tapping a text box in the companion (like XIV Duo's pairing key) types into that box.
+  - The Keyboard button types into the game, and the game stays in view on the top screen.
+  - The one-time password box stays on the top screen, with a number pad on the bottom screen.
+- On one screen, nothing changes: Android's keyboard is used as before.
+
 ## [0.9.3] - 2026-12-17
 
 ### On the handheld

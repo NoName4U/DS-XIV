@@ -443,6 +443,51 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
             }
         });
+        // DS-XIV: with a second screen the box stays up here and a number pad opens on the second screen (Android's
+        // keyboard would open on this screen, over the box)
+        final boolean padBelow = companionScreens != null && companionScreens.hasSecondScreen();
+        final com.limelight.dsxiv.ui.DsxKeyboard.Keys padKeys = new com.limelight.dsxiv.ui.DsxKeyboard.Keys() {
+            @Override
+            public void text(String s) {
+                if (field.length() < 6) {
+                    field.append(s);
+                }
+            }
+
+            @Override
+            public void backspace() {
+                int n = field.length();
+                if (n > 0) {
+                    field.getText().delete(n - 1, n);
+                }
+            }
+
+            @Override
+            public void enter() {
+                send.run();
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        final Runnable showPad = new Runnable() {
+            @Override
+            public void run() {
+                if (companionScreens != null) {
+                    companionScreens.showNumberPad("One-time password: it fills in the box on the top screen", padKeys);
+                }
+            }
+        };
+        if (padBelow) {
+            field.setShowSoftInputOnFocus(false);
+            field.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showPad.run();
+                }
+            });
+        }
         dlg.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
             @Override
             public void onShow(android.content.DialogInterface di) {
@@ -453,11 +498,17 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     }
                 });
                 field.requestFocus();
+                if (padBelow) {
+                    showPad.run();
+                }
             }
         });
         dlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
             @Override
             public void onDismiss(android.content.DialogInterface di) {
+                if (companionScreens != null) {
+                    companionScreens.hideNumberPad(padKeys);
+                }
                 if (dsxivOtpDialog == dlg) {
                     // "Not now" keeps it closed while XIVLauncher keeps asking: mark it as shown
                     dsxivOtpDialog = dlg;
@@ -465,7 +516,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         });
         if (dlg.getWindow() != null) {
-            dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            dlg.getWindow().setSoftInputMode(padBelow
+                    ? android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    : android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         }
         dsxivOtpDialog = dlg;
         dlg.show();
@@ -1948,8 +2001,56 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
     }
 
+    /**
+     * DS-XIV: typing from the keyboard on the second screen. Letters, digits and space go as key presses (like Moonlight's
+     * own keyboard, so they work as hotkeys too); other characters go as text so they come out right whatever the PC's
+     * keyboard layout is.
+     */
+    public void typeFromCompanion(String text) {
+        if (conn == null || text == null) {
+            return;
+        }
+        KeyCharacterMap map = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD);
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            boolean plain = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == ' ';
+            KeyEvent[] events = plain ? map.getEvents(new char[]{ch}) : null;
+            if (events == null) {
+                conn.sendUtf8Text(String.valueOf(ch));
+                continue;
+            }
+            for (KeyEvent e : events) {
+                short translated = keyboardTranslator.translate(e.getKeyCode(), -1);
+                if (translated == 0) {
+                    continue;
+                }
+                conn.sendKeyboardInput(translated,
+                        e.getAction() == KeyEvent.ACTION_DOWN ? KeyboardPacket.KEY_DOWN : KeyboardPacket.KEY_UP,
+                        getModifierState(e), MoonBridge.SS_KBE_FLAG_NON_NORMALIZED);
+            }
+        }
+    }
+
+    /** DS-XIV: one key press (KEYCODE_DEL, KEYCODE_ENTER) from the keyboard on the second screen */
+    public void pressFromCompanion(int keyCode) {
+        if (conn == null) {
+            return;
+        }
+        short translated = keyboardTranslator.translate(keyCode, -1);
+        if (translated == 0) {
+            return;
+        }
+        byte mods = getModifierState(keyCode);
+        conn.sendKeyboardInput(translated, KeyboardPacket.KEY_DOWN, mods, MoonBridge.SS_KBE_FLAG_NON_NORMALIZED);
+        conn.sendKeyboardInput(translated, KeyboardPacket.KEY_UP, mods, MoonBridge.SS_KBE_FLAG_NON_NORMALIZED);
+    }
+
     @Override
     public void toggleKeyboard() {
+        // DS-XIV: with a second screen, the keyboard opens there and the game stays in view
+        if (companionScreens != null && companionScreens.toggleGameKeyboard()) {
+            return;
+        }
         LimeLog.info("Toggling keyboard overlay");
         InputMethodManager inputManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         inputManager.toggleSoftInput(0, 0);

@@ -15,8 +15,8 @@ import android.view.WindowManager;
  * The companion on the second screen (the Retroid Pocket Duo's or AYN Thor's lower screen).
  *
  * The window doesn't take input focus, so the controller and keyboard keep going to the stream on
- * the other screen while touch still works here. It takes focus only while a text field in the
- * page is being typed in. Any controller input that still lands here is handed to the stream.
+ * the other screen while touch still works here. Typing here uses DS-XIV's own keyboard along the bottom of this
+ * screen. Any controller input that still lands here is handed to the stream.
  */
 public class CompanionPresentation extends Presentation {
     private final Activity game;
@@ -46,9 +46,11 @@ public class CompanionPresentation extends Presentation {
         view = new CompanionView(getContext(), url, new CompanionView.FocusHost() {
             @Override
             public void setTextInput(boolean on) {
-                setFocusable(on);
+                // nothing: the window never takes focus. Typing here uses DS-XIV's own keyboard on this screen, since
+                // Android's keyboard opens on the top screen and types into the game there.
             }
         }, actions);
+        view.setOwnKeyboard(true);
         setContentView(view);
         hideSystemBars();
     }
@@ -58,6 +60,11 @@ public class CompanionPresentation extends Presentation {
         if (view != null) {
             view.setStats(text, good);
         }
+    }
+
+    /** The keyboard along the bottom of this screen (null once closed) */
+    public com.limelight.dsxiv.ui.DsxKeyboard keyboard() {
+        return view != null ? view.keyboard() : null;
     }
 
     private void setFocusable(boolean on) {

@@ -86,6 +86,43 @@ public class CompanionView extends FrameLayout {
     private boolean pageLoaded;
     private TextView statsText;
     private View statsDot;
+    /** DS-XIV's own keyboard along the bottom (used on a second screen, where Android's keyboard would type into the game) */
+    private final com.limelight.dsxiv.ui.DsxKeyboard keyboard;
+    private boolean ownKeyboard;
+
+    /**
+     * Tells DS-XIV when a text box in the page is tapped or let go, and lets it type into that box. XIV Duo's companion
+     * page doesn't call DuoNative itself, so this is added once the page has loaded.
+     */
+    private static final String PAGE_SCRIPT = "(function(){if(window.__dsx)return;window.__dsx=1;"
+            + "function isText(e){if(!e)return false;if(e.tagName==='TEXTAREA')return !e.readOnly&&!e.disabled;"
+            + "if(e.tagName!=='INPUT'||e.readOnly||e.disabled)return false;"
+            + "var t=(e.getAttribute('type')||'text').toLowerCase();"
+            + "return ['text','search','password','email','number','tel','url'].indexOf(t)>=0;}"
+            + "window.__dsxIsText=isText;"
+            + "var last=null;"
+            + "document.addEventListener('focusin',function(e){if(isText(e.target)){last=e.target;DuoNative.requestTextFocus();}});"
+            + "document.addEventListener('click',function(e){if(isText(e.target)){last=e.target;DuoNative.requestTextFocus();}},true);"
+            + "document.addEventListener('focusout',function(e){if(!isText(e.target))return;"
+            + "setTimeout(function(){if(!isText(document.activeElement)){last=null;DuoNative.releaseTextFocus();}},60);});"
+            + "function el(){var e=document.activeElement;if(isText(e))return e;"
+            + "return last&&document.contains(last)&&isText(last)?last:null;}"
+            + "function changed(e){e.dispatchEvent(new Event('input',{bubbles:true}));}"
+            + "window.__dsxType=function(s){var e=el();if(!e)return;if(document.activeElement!==e)e.focus();"
+            + "if(document.execCommand&&document.execCommand('insertText',false,s))return;"
+            + "var a=e.selectionStart,b=e.selectionEnd;if(a==null){e.value+=s;changed(e);return;}"
+            + "e.value=e.value.slice(0,a)+s+e.value.slice(b);e.selectionStart=e.selectionEnd=a+s.length;changed(e);};"
+            + "window.__dsxBack=function(){var e=el();if(!e)return;"
+            + "if(document.execCommand&&document.execCommand('delete',false))return;"
+            + "var a=e.selectionStart,b=e.selectionEnd;if(a==null){e.value=e.value.slice(0,-1);changed(e);return;}"
+            + "if(a===b&&a>0)a--;e.value=e.value.slice(0,a)+e.value.slice(b);e.selectionStart=e.selectionEnd=a;changed(e);};"
+            + "window.__dsxEnter=function(){var e=el();if(!e)return;"
+            + "var o={key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true};"
+            + "var go=e.dispatchEvent(new KeyboardEvent('keydown',o));e.dispatchEvent(new KeyboardEvent('keyup',o));"
+            + "if(go&&e.tagName==='TEXTAREA'){window.__dsxType('\\n');}};"
+            + "window.__dsxBlur=function(){var e=el();last=null;if(e)e.blur();};"
+            + "window.__dsxShow=function(){var e=el();if(e&&e.scrollIntoView)e.scrollIntoView({block:'center'});};"
+            + "var a=el();if(a)DuoNative.requestTextFocus();})();";
 
     private final Runnable probe = new Runnable() {
         @Override
@@ -113,6 +150,8 @@ public class CompanionView extends FrameLayout {
         }
         FrameLayout body = new FrameLayout(context);
         column.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        keyboard = new com.limelight.dsxiv.ui.DsxKeyboard(context);
+        column.addView(keyboard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         web = new WebView(context);
         web.setBackgroundColor(Color.BLACK);
@@ -143,6 +182,9 @@ public class CompanionView extends FrameLayout {
                 if (!destroyed && pageLoaded) {
                     waiting.setVisibility(View.GONE);
                     web.setVisibility(View.VISIBLE);
+                    if (ownKeyboard) {
+                        web.evaluateJavascript(PAGE_SCRIPT, null);
+                    }
                 }
             }
         });
@@ -318,9 +360,13 @@ public class CompanionView extends FrameLayout {
             @Override
             public boolean onTouch(View v, MotionEvent event) {
                 if (event.getAction() == MotionEvent.ACTION_UP) {
+                    if (ownKeyboard) {
+                        showOtpPad();
+                        return true;
+                    }
                     startTyping(otpField);
                 }
-                return false;
+                return ownKeyboard;
             }
         });
         otpField.setOnEditorActionListener(new TextView.OnEditorActionListener() {
@@ -348,7 +394,92 @@ public class CompanionView extends FrameLayout {
         waiting.addView(otpResult);
     }
 
+    /**
+     * On a second screen: type with DS-XIV's own keyboard along the bottom of this screen, so typing here never lands in
+     * the game (Android's keyboard opens on the top screen and types into whatever has focus there).
+     */
+    public void setOwnKeyboard(boolean on) {
+        ownKeyboard = on;
+        if (on && otpField != null) {
+            otpField.setShowSoftInputOnFocus(false);
+        }
+    }
+
+    /** The keyboard along the bottom of this view (only used with setOwnKeyboard) */
+    public com.limelight.dsxiv.ui.DsxKeyboard keyboard() {
+        return keyboard;
+    }
+
+    private final com.limelight.dsxiv.ui.DsxKeyboard.Keys pageKeys = new com.limelight.dsxiv.ui.DsxKeyboard.Keys() {
+        @Override
+        public void text(String s) {
+            web.evaluateJavascript("window.__dsxType&&__dsxType(" + org.json.JSONObject.quote(s) + ")", null);
+        }
+
+        @Override
+        public void backspace() {
+            web.evaluateJavascript("window.__dsxBack&&__dsxBack()", null);
+        }
+
+        @Override
+        public void enter() {
+            web.evaluateJavascript("window.__dsxEnter&&__dsxEnter()", null);
+        }
+
+        @Override
+        public void close() {
+            web.evaluateJavascript("window.__dsxBlur&&__dsxBlur()", null);
+        }
+    };
+
+    private final com.limelight.dsxiv.ui.DsxKeyboard.Keys otpKeys = new com.limelight.dsxiv.ui.DsxKeyboard.Keys() {
+        @Override
+        public void text(String s) {
+            if (otpField.length() < 6) {
+                otpField.append(s);
+            }
+        }
+
+        @Override
+        public void backspace() {
+            int n = otpField.length();
+            if (n > 0) {
+                otpField.getText().delete(n - 1, n);
+            }
+        }
+
+        @Override
+        public void enter() {
+            sendOtp();
+        }
+
+        @Override
+        public void close() {
+        }
+    };
+
+    private void showOtpPad() {
+        keyboard.show(com.limelight.dsxiv.ui.DsxKeyboard.NUMBER, "One-time password", otpKeys);
+    }
+
     private void startTyping(View field) {
+        if (ownKeyboard) {
+            if (field == web) {
+                keyboard.show(com.limelight.dsxiv.ui.DsxKeyboard.TEXT, "Typing into the companion", pageKeys);
+                // once the keyboard has taken its room, bring the text box into view
+                main.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!destroyed) {
+                            web.evaluateJavascript("window.__dsxShow&&__dsxShow()", null);
+                        }
+                    }
+                }, 120);
+            } else if (field == otpField) {
+                showOtpPad();
+            }
+            return;
+        }
         focusHost.setTextInput(true);
         field.setFocusableInTouchMode(true);
         field.requestFocus();
@@ -359,6 +490,12 @@ public class CompanionView extends FrameLayout {
     }
 
     private void stopTyping(View field) {
+        if (ownKeyboard) {
+            if ((field == web && keyboard.isShown(pageKeys)) || (field == otpField && keyboard.isShown(otpKeys))) {
+                keyboard.hide();
+            }
+            return;
+        }
         InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null) {
             imm.hideSoftInputFromWindow(field.getWindowToken(), 0);
@@ -407,6 +544,9 @@ public class CompanionView extends FrameLayout {
             return;
         }
         pageLoaded = false;
+        if (keyboard.isShown(pageKeys)) {
+            keyboard.hide();
+        }
         web.setVisibility(View.INVISIBLE);
         waiting.setVisibility(View.VISIBLE);
         showHelp();

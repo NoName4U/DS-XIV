@@ -404,11 +404,86 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
      * or closes it. True when handled; false with two screens, where Back works as before.
      */
     public boolean onBack() {
+        com.limelight.dsxiv.ui.DsxKeyboard k = secondScreenKeyboard();
+        if (k != null && k.isOpen()) {
+            k.hide(); // Back closes the keyboard on the second screen first
+            return true;
+        }
         if (!started || edge == null) {
             return false;
         }
         togglePanel();
         return true;
+    }
+
+    /** The keyboard along the bottom of the second screen (null with one screen) */
+    private com.limelight.dsxiv.ui.DsxKeyboard secondScreenKeyboard() {
+        return presentation != null && presentation.isShowing() ? presentation.keyboard() : null;
+    }
+
+    public boolean hasSecondScreen() {
+        return secondScreenKeyboard() != null;
+    }
+
+    private final com.limelight.dsxiv.ui.DsxKeyboard.Keys gameKeys = new com.limelight.dsxiv.ui.DsxKeyboard.Keys() {
+        @Override
+        public void text(String s) {
+            if (game instanceof com.limelight.Game) {
+                ((com.limelight.Game) game).typeFromCompanion(s);
+            }
+        }
+
+        @Override
+        public void backspace() {
+            if (game instanceof com.limelight.Game) {
+                ((com.limelight.Game) game).pressFromCompanion(KeyEvent.KEYCODE_DEL);
+            }
+        }
+
+        @Override
+        public void enter() {
+            if (game instanceof com.limelight.Game) {
+                ((com.limelight.Game) game).pressFromCompanion(KeyEvent.KEYCODE_ENTER);
+            }
+        }
+
+        @Override
+        public void close() {
+        }
+    };
+
+    /**
+     * The stream's Keyboard button with a second screen: opens a keyboard along the bottom of the second screen that
+     * types into the game, so the game stays in view. False with one screen (Android's keyboard is used then).
+     */
+    public boolean toggleGameKeyboard() {
+        com.limelight.dsxiv.ui.DsxKeyboard k = secondScreenKeyboard();
+        if (k == null) {
+            return false;
+        }
+        if (k.isShown(gameKeys)) {
+            k.hide();
+        } else {
+            k.show(com.limelight.dsxiv.ui.DsxKeyboard.TEXT, "Typing into the game", gameKeys);
+        }
+        return true;
+    }
+
+    /** A number pad on the second screen typing into keys (the one-time password box on the top screen). False with one screen. */
+    public boolean showNumberPad(String title, com.limelight.dsxiv.ui.DsxKeyboard.Keys keys) {
+        com.limelight.dsxiv.ui.DsxKeyboard k = secondScreenKeyboard();
+        if (k == null) {
+            return false;
+        }
+        k.show(com.limelight.dsxiv.ui.DsxKeyboard.NUMBER, title, keys);
+        return true;
+    }
+
+    public void hideNumberPad(com.limelight.dsxiv.ui.DsxKeyboard.Keys keys) {
+        com.limelight.dsxiv.ui.DsxKeyboard k = secondScreenKeyboard();
+        if (k != null && k.isShown(keys)) {
+            k.hide();
+        }
     }
 
     private void togglePanel() {
