@@ -3141,6 +3141,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 connecting = false;
                 updatePipAutoEnter();
                 notifyDesktop(true);
+                // DS-XIV: once it has played a while, the screen it's on works (see DisplaySwap.recoverIfStuck)
+                new Handler().postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (connected && !isFinishing()) {
+                            com.limelight.dsxiv.DisplaySwap.markWorking(Game.this);
+                        }
+                    }
+                }, com.limelight.dsxiv.DisplaySwap.WORKS_AFTER_MS);
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone

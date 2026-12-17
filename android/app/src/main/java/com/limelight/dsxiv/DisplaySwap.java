@@ -19,6 +19,10 @@ import android.view.Display;
  */
 public final class DisplaySwap {
     public static final String KEY_GAME_ON_SECONDARY = "dsxiv_game_on_secondary";
+    /** set while a stream is being opened on the second screen, cleared once it has played for a while */
+    private static final String KEY_PENDING = "dsxiv_secondary_pending";
+    /** how long a stream on the second screen has to play before that screen counts as working */
+    public static final long WORKS_AFTER_MS = 15000;
     private static final String TAG = "DSXIV";
 
     private DisplaySwap() {
@@ -69,6 +73,32 @@ public final class DisplaySwap {
         return onMain ? -1 : Display.DEFAULT_DISPLAY;
     }
 
+    /** About to open the stream on another screen than the main one (see recoverIfStuck). */
+    public static void markOpening(Context c, int displayId) {
+        if (displayId != Display.DEFAULT_DISPLAY) {
+            PreferenceManager.getDefaultSharedPreferences(c).edit().putBoolean(KEY_PENDING, true).commit();
+        }
+    }
+
+    /** The stream has played for a while on whatever screen it's on: that screen works. */
+    public static void markWorking(Context c) {
+        PreferenceManager.getDefaultSharedPreferences(c).edit().remove(KEY_PENDING).apply();
+    }
+
+    /**
+     * Before opening a stream: if the last one opened on the second screen never got going (it closed or the app crashed
+     * first), put the game back on the main screen, so one bad screen can't stop every stream. True when it did that.
+     */
+    public static boolean recoverIfStuck(Context c) {
+        android.content.SharedPreferences p = PreferenceManager.getDefaultSharedPreferences(c);
+        if (!p.getBoolean(KEY_PENDING, false)) {
+            return false;
+        }
+        p.edit().remove(KEY_PENDING).putBoolean(KEY_GAME_ON_SECONDARY, false).commit();
+        Log.w(TAG, "The last stream on the second screen didn't start: the game is back on the main screen");
+        return true;
+    }
+
     /** Ends this stream screen and opens it again on [displayId] after [delayMs] (time for the old stream to close). */
     public static void moveTo(Activity game, int displayId, long delayMs) {
         final Context app = game.getApplicationContext();
@@ -79,6 +109,7 @@ public final class DisplaySwap {
             options.setLaunchDisplayId(displayId);
         }
         Log.i(TAG, "Moving the stream to display " + displayId);
+        markOpening(app, displayId);
         game.finish();
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override

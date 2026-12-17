@@ -200,7 +200,7 @@ public class DsxKeyboard extends LinearLayout {
                     }
                 }), weight(1.5f));
             } else if (i == 2) {
-                r.addView(new View(c), weight(0.5f));
+                r.addView(new View(c), spacer(0.5f));
             }
             for (String k : rows[i]) {
                 r.addView(charKey(c, shift && !symbols ? k.toUpperCase() : k, 17 * big), weight(1));
@@ -208,7 +208,7 @@ public class DsxKeyboard extends LinearLayout {
             if (i == 3) {
                 r.addView(backKey(c), weight(1.5f));
             } else if (i == 2) {
-                r.addView(new View(c), weight(0.5f));
+                r.addView(new View(c), spacer(0.5f));
             }
             keys.addView(r, rowParams(full));
         }
@@ -354,6 +354,14 @@ public class DsxKeyboard extends LinearLayout {
         int m = Ui.dp(getContext(), 2);
         lp.setMargins(m, m, m, m);
         return lp;
+    }
+
+    /**
+     * An empty gap in a row. Height 0: a plain View told to match its parent takes all the height it's offered, which
+     * stretched its row down the whole screen.
+     */
+    private LayoutParams spacer(float w) {
+        return new LayoutParams(0, 0, w);
     }
 
     private static LayoutParams fill() {

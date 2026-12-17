@@ -86,9 +86,15 @@ public class ServerHelper {
         }
         Intent intent = createStartIntent(parent, app, computer, managerBinder);
 
-        // DS-XIV: open the stream on the screen it belongs on ("Game on the second screen")
+        // DS-XIV: open the stream on the screen it belongs on ("Game on the second screen"), unless the last try there
+        // never got going
+        if (DisplaySwap.recoverIfStuck(parent)) {
+            Toast.makeText(parent, "The stream couldn't start on the second screen, so it's back on the main screen.",
+                    Toast.LENGTH_LONG).show();
+        }
         int display = DisplaySwap.targetDisplay(parent);
         if (display >= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            DisplaySwap.markOpening(parent, display);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ActivityOptions options = ActivityOptions.makeBasic();
             options.setLaunchDisplayId(display);

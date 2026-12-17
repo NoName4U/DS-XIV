@@ -2,6 +2,13 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.9.4.1] - unreleased
+
+### On the handheld
+- **Fixed: the bottom-screen keyboard's middle row stretched down the whole screen.** The gaps at each end of the a–l row grew to fill all the room they were given.
+- **A stream that can't start on the second screen no longer blocks every stream.** If the last stream opened on the second screen (Swap, or "Game on the second screen") closed or crashed before it got going, the next one opens on the main screen again and says so.
+- If the companion can't be shown on the other screen, the stream carries on without it instead of closing.
+
 ## [0.9.4] - 2026-12-17
 
 ### On the handheld
