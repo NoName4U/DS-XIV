@@ -270,6 +270,7 @@ public class DesktopPairActivity extends Activity {
                 r.setText(pcLabel(name) + "  (Play anywhere" + (p.optBoolean("online") ? "" : ", offline") + ")");
                 r.setTag(TAILNET + p.optString("ip") + "|" + name);
                 r.setEnabled(p.optBoolean("online"));
+                r.setOnClickListener(pickedByHand);
                 foundGroup.addView(r);
                 if (pcs.size() == 1 && p.optBoolean("online") && foundGroup.getCheckedRadioButtonId() == -1) {
                     r.setChecked(true);
@@ -394,10 +395,13 @@ public class DesktopPairActivity extends Activity {
                         }
                         foundGroup.removeAllViews();
                         anywhereKey = ""; // the Play anywhere PCs are added again at the next check
+                        lanFound = found;
+                        userPicked = false;
                         for (DesktopLink.Found f : found) {
                             RadioButton r = new RadioButton(DesktopPairActivity.this);
                             r.setText(f.pcName + "  (" + f.address + ")");
                             r.setTag(f.address);
+                            r.setOnClickListener(pickedByHand);
                             foundGroup.addView(r);
                         }
                         if (found.size() == 1) {
@@ -437,8 +441,25 @@ public class DesktopPairActivity extends Activity {
         if (busy) {
             return;
         }
-        final String host = chosenHost();
+        final String chosen = chosenHost();
         final String code = codeField.getText().toString().replaceAll("[^0-9]", "");
+        // the home network when the PC is found on it, unless Play anywhere was picked by hand; Play anywhere is then
+        // the fallback (Wi-Fi like a hotel's hides the PC from the search, so Play anywhere is used there as before)
+        String first = chosen, second = null;
+        boolean typed = !addressField.getText().toString().trim().isEmpty();
+        if (chosen != null && !typed) {
+            if (chosen.startsWith(TAILNET)) {
+                String lan = lanAddressFor(tailnetName(chosen));
+                if (lan != null && !userPicked) {
+                    first = lan;
+                    second = chosen;
+                }
+            } else {
+                second = tailnetFor(chosen);
+            }
+        }
+        final String host = first;
+        final String fallback = second;
         if (host == null) {
             status.setText("Pick your PC above, or type its address.");
             return;
@@ -459,19 +480,25 @@ public class DesktopPairActivity extends Activity {
             public void run() {
                 String result;
                 boolean ok = false;
+                final String tokenBefore = new DesktopLink(DesktopPairActivity.this).token();
                 try {
-                    String target = host;
-                    if (host.startsWith(TAILNET)) {
-                        // open the PC's ports on this device through the tunnel, then pair with it there
-                        String[] ipName = host.substring(TAILNET.length()).split("\\|", 2);
-                        say("Connecting to the PC through Play anywhere...");
-                        Anywhere.setPc(DesktopPairActivity.this, ipName[0], ipName.length > 1 ? ipName[1] : "", null);
-                        target = Anywhere.LOCAL;
-                    }
-                    result = doPair(target, code);
+                    result = pairVia(host, code, null);
                     ok = true;
                 } catch (Exception e) {
                     result = e.getMessage() == null ? e.toString() : e.getMessage();
+                    if (fallback != null) {
+                        com.limelight.LimeLog.warning("DS-XIV: pairing over the home network failed (" + result + "); trying Play anywhere");
+                        say("Couldn't pair over this Wi-Fi. Trying through Play anywhere...");
+                        try {
+                            // the first try may have used the code up (a new pairing, then a failure after it)
+                            boolean pairedJustNow = !new DesktopLink(DesktopPairActivity.this).token().equals(tokenBefore);
+                            result = pairVia(fallback, code, pairedJustNow ? pcNameOf(host) : null);
+                            ok = true;
+                        } catch (Exception e2) {
+                            result = result + "\n\nThrough Play anywhere: "
+                                    + (e2.getMessage() == null ? e2.toString() : e2.getMessage());
+                        }
+                    }
                 }
                 final String message = result;
                 final boolean success = ok;
@@ -498,12 +525,86 @@ public class DesktopPairActivity extends Activity {
         }, "DSXIV-pair").start();
     }
 
-    /** The whole pairing, off the main thread. Returns the success message; throws with a readable message. */
-    private String doPair(final String host, String code) throws Exception {
+    private List<DesktopLink.Found> lanFound = new java.util.ArrayList<DesktopLink.Found>();
+    /** the user tapped one of the PCs (then that's the one used, even Play anywhere) */
+    private boolean userPicked;
+    private final View.OnClickListener pickedByHand = new View.OnClickListener() {
+        @Override
+        public void onClick(View v) {
+            userPicked = true;
+        }
+    };
+
+    /** "tailnet:ip|dsxiv-name" → "dsxiv-name" */
+    private static String tailnetName(String tag) {
+        String[] ipName = tag.substring(TAILNET.length()).split("\\|", 2);
+        return ipName.length > 1 ? ipName[1] : "";
+    }
+
+    /** the home-network address of the PC with this Play anywhere name, if the search found it (or found only one PC) */
+    private String lanAddressFor(String tailnetName) {
+        String want = DesktopLink.simple(pcLabel(tailnetName));
+        for (DesktopLink.Found f : lanFound) {
+            if (!want.isEmpty() && want.equals(DesktopLink.simple(f.pcName))) {
+                return f.address;
+            }
+        }
+        return lanFound.size() == 1 ? lanFound.get(0).address : null;
+    }
+
+    /** the Play anywhere entry (online) of the PC found at this home-network address, if there is one */
+    private String tailnetFor(String lanAddress) {
+        String name = pcNameOf(lanAddress);
+        for (int i = 0; i < foundGroup.getChildCount(); i++) {
+            View v = foundGroup.getChildAt(i);
+            Object tag = v.getTag();
+            if (v.isEnabled() && tag instanceof String && ((String) tag).startsWith(TAILNET) && name != null
+                    && DesktopLink.simple(pcLabel(tailnetName((String) tag))).equals(DesktopLink.simple(name))) {
+                return (String) tag;
+            }
+        }
+        return null;
+    }
+
+    private String pcNameOf(String lanAddress) {
+        for (DesktopLink.Found f : lanFound) {
+            if (f.address.equals(lanAddress)) {
+                return f.pcName;
+            }
+        }
+        return null;
+    }
+
+    /** Pairs with the PC at this choice: a home-network address, or a Play anywhere entry (through the tunnel). */
+    private String pairVia(String host, String code, String alreadyPairedPc) throws Exception {
+        String target = host;
+        if (host.startsWith(TAILNET)) {
+            // open the PC's ports on this device through the tunnel, then pair with it there
+            String[] ipName = host.substring(TAILNET.length()).split("\\|", 2);
+            say("Connecting to the PC through Play anywhere...");
+            Anywhere.setPc(DesktopPairActivity.this, ipName[0], ipName.length > 1 ? ipName[1] : "", null);
+            target = Anywhere.LOCAL;
+        }
+        return doPair(target, code, alreadyPairedPc);
+    }
+
+    /**
+     * The whole pairing, off the main thread. Returns the success message; throws with a readable message.
+     * alreadyPairedPc: a first try (over the home network) may have used the code up before it failed; if this device
+     * is now paired with that PC, carry on with that pairing instead of the code.
+     */
+    private String doPair(final String host, String code, String alreadyPairedPc) throws Exception {
         final DesktopLink link = new DesktopLink(this);
 
-        say("Pairing with DS-XIV Desktop...");
-        JSONObject info = link.pair(host, code);
+        JSONObject info;
+        if (alreadyPairedPc != null && link.isPaired()
+                && DesktopLink.simple(link.pcName()).equals(DesktopLink.simple(alreadyPairedPc))) {
+            say("Reaching DS-XIV Desktop...");
+            info = link.info(host);
+        } else {
+            say("Pairing with DS-XIV Desktop...");
+            info = link.pair(host, code);
+        }
         JSONObject sunshine = info.optJSONObject("sunshine");
         int port = sunshine == null ? 0 : sunshine.optInt("port", 0);
         if (port <= 0 || sunshine == null || !sunshine.optBoolean("running", false)) {
