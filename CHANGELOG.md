@@ -9,6 +9,7 @@ Each release's notes on GitHub come from its section here.
   - Tapping a text box in the companion (like XIV Duo's pairing key) types into that box.
   - The Keyboard button types into the game, and the game stays in view on the top screen.
   - The one-time password box stays on the top screen, with a number pad on the bottom screen.
+  - When it types into the top screen (the game, the one-time password), the keyboard fills the whole bottom screen for bigger keys. Tap **Half** for the smaller one that leaves the companion in view, or **Full** to go back; it remembers your choice.
 - On one screen, nothing changes: Android's keyboard is used as before.
 
 ## [0.9.3] - 2026-12-17

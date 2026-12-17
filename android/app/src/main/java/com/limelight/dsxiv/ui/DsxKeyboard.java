@@ -53,6 +53,15 @@ public class DsxKeyboard extends LinearLayout {
     private int mode = TEXT;
     private boolean shift, symbols;
     private Runnable onHidden;
+    private SizeListener sizeListener;
+    private boolean allowFull;
+
+    /** the keyboard switched between filling its screen and sitting along the bottom */
+    public interface SizeListener {
+        void onSize(boolean full);
+    }
+
+    private static final String PREFS = "dsxiv_ui", FULL = "keyboardFull";
 
     public DsxKeyboard(Context c) {
         super(c);
@@ -71,11 +80,20 @@ public class DsxKeyboard extends LinearLayout {
         setVisibility(GONE);
     }
 
-    /** Shows the keyboard (TEXT or NUMBER) typing into target; title is a line over it (null: none). */
+    /** Shows the keyboard (TEXT or NUMBER) typing into target, along the bottom; title is a line over it (null: none). */
     public void show(int mode, String titleText, Keys target) {
+        show(mode, titleText, target, false);
+    }
+
+    /**
+     * allowFull: the keyboard may fill its whole screen (when typing goes to the other screen, so nothing here needs to
+     * stay in view). A key switches between full and half, and the choice is remembered.
+     */
+    public void show(int mode, String titleText, Keys target, boolean allowFull) {
         if (isShown(target) && this.mode == mode) {
             return; // already typing there: keep shift and the symbols page
         }
+        this.allowFull = allowFull;
         this.mode = mode;
         this.target = target;
         shift = false;
@@ -84,6 +102,26 @@ public class DsxKeyboard extends LinearLayout {
         title.setVisibility(titleText == null ? GONE : VISIBLE);
         build();
         setVisibility(VISIBLE);
+        if (sizeListener != null) {
+            sizeListener.onSize(isFull());
+        }
+    }
+
+    /** true while the keyboard is to fill its screen */
+    public boolean isFull() {
+        return allowFull && getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(FULL, true);
+    }
+
+    public void setSizeListener(SizeListener l) {
+        sizeListener = l;
+    }
+
+    private void toggleSize() {
+        getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(FULL, !isFull()).apply();
+        build();
+        if (sizeListener != null) {
+            sizeListener.onSize(isFull());
+        }
     }
 
     public void hide() {
@@ -93,6 +131,9 @@ public class DsxKeyboard extends LinearLayout {
         setVisibility(GONE);
         target = null;
         main.removeCallbacksAndMessages(null);
+        if (sizeListener != null) {
+            sizeListener.onSize(false);
+        }
         if (onHidden != null) {
             onHidden.run();
         }
@@ -114,19 +155,24 @@ public class DsxKeyboard extends LinearLayout {
     private void build() {
         keys.removeAllViews();
         Context c = getContext();
+        boolean full = isFull();
+        // full: the rows share the screen's height; half: each row is as tall as its keys
+        keys.setLayoutParams(full ? new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1)
+                : new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        float big = full ? 1.35f : 1f;
         if (mode == NUMBER) {
             String[][] pad = {{"1", "2", "3"}, {"4", "5", "6"}, {"7", "8", "9"}};
             for (String[] row : pad) {
                 LinearLayout r = row(c);
                 for (String k : row) {
-                    r.addView(charKey(c, k, 22), weight(1));
+                    r.addView(charKey(c, k, 22 * big), weight(1));
                 }
-                keys.addView(r, fill());
+                keys.addView(r, rowParams(full));
             }
             LinearLayout r = row(c);
             r.addView(backKey(c), weight(1));
-            r.addView(charKey(c, "0", 22), weight(1));
-            r.addView(key(c, "Send", true, 16, new Runnable() {
+            r.addView(charKey(c, "0", 22 * big), weight(1));
+            r.addView(key(c, "Send", true, 16 * big, new Runnable() {
                 @Override
                 public void run() {
                     if (target != null) {
@@ -134,7 +180,12 @@ public class DsxKeyboard extends LinearLayout {
                     }
                 }
             }), weight(1));
-            keys.addView(r, fill());
+            keys.addView(r, rowParams(full));
+            if (allowFull) {
+                LinearLayout s = row(c);
+                s.addView(sizeKey(c, full), weight(1));
+                keys.addView(s, rowParams(false));
+            }
             return;
         }
         String[][] rows = symbols ? SYMBOLS : LETTERS;
@@ -152,14 +203,14 @@ public class DsxKeyboard extends LinearLayout {
                 r.addView(new View(c), weight(0.5f));
             }
             for (String k : rows[i]) {
-                r.addView(charKey(c, shift && !symbols ? k.toUpperCase() : k, 17), weight(1));
+                r.addView(charKey(c, shift && !symbols ? k.toUpperCase() : k, 17 * big), weight(1));
             }
             if (i == 3) {
                 r.addView(backKey(c), weight(1.5f));
             } else if (i == 2) {
                 r.addView(new View(c), weight(0.5f));
             }
-            keys.addView(r, fill());
+            keys.addView(r, rowParams(full));
         }
         LinearLayout r = row(c);
         r.addView(key(c, symbols ? "ABC" : "?123", false, 14, new Runnable() {
@@ -170,12 +221,15 @@ public class DsxKeyboard extends LinearLayout {
                 build();
             }
         }), weight(1.5f));
+        if (allowFull) {
+            r.addView(sizeKey(c, full), weight(1.5f));
+        }
         r.addView(key(c, "space", false, 14, new Runnable() {
             @Override
             public void run() {
                 type(" ");
             }
-        }), weight(4.5f));
+        }), weight(allowFull ? 3f : 4.5f));
         r.addView(key(c, "Enter", true, 14, new Runnable() {
             @Override
             public void run() {
@@ -194,7 +248,21 @@ public class DsxKeyboard extends LinearLayout {
                 }
             }
         }), weight(1.5f));
-        keys.addView(r, fill());
+        keys.addView(r, rowParams(full));
+    }
+
+    /** switches between filling the screen and half of it */
+    private TextView sizeKey(Context c, boolean full) {
+        return key(c, full ? "Half" : "Full", false, 14, new Runnable() {
+            @Override
+            public void run() {
+                toggleSize();
+            }
+        });
+    }
+
+    private LayoutParams rowParams(boolean share) {
+        return share ? new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1) : fill();
     }
 
     private void type(String s) {
@@ -282,7 +350,7 @@ public class DsxKeyboard extends LinearLayout {
     }
 
     private LayoutParams weight(float w) {
-        LayoutParams lp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, w);
+        LayoutParams lp = new LayoutParams(0, LayoutParams.MATCH_PARENT, w);
         int m = Ui.dp(getContext(), 2);
         lp.setMargins(m, m, m, m);
         return lp;

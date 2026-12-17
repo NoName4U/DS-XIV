@@ -152,6 +152,17 @@ public class CompanionView extends FrameLayout {
         column.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         keyboard = new com.limelight.dsxiv.ui.DsxKeyboard(context);
         column.addView(keyboard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final FrameLayout page = body;
+        keyboard.setSizeListener(new com.limelight.dsxiv.ui.DsxKeyboard.SizeListener() {
+            @Override
+            public void onSize(boolean full) {
+                // full: the keyboard takes the page's room (the bar stays, for Keyboard and End)
+                page.setVisibility(full ? View.GONE : View.VISIBLE);
+                keyboard.setLayoutParams(full
+                        ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1)
+                        : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+        });
 
         web = new WebView(context);
         web.setBackgroundColor(Color.BLACK);

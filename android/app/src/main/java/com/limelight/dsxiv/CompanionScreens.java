@@ -464,7 +464,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
         if (k.isShown(gameKeys)) {
             k.hide();
         } else {
-            k.show(com.limelight.dsxiv.ui.DsxKeyboard.TEXT, "Typing into the game", gameKeys);
+            k.show(com.limelight.dsxiv.ui.DsxKeyboard.TEXT, "Typing into the game", gameKeys, true);
         }
         return true;
     }
@@ -475,7 +475,7 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
         if (k == null) {
             return false;
         }
-        k.show(com.limelight.dsxiv.ui.DsxKeyboard.NUMBER, title, keys);
+        k.show(com.limelight.dsxiv.ui.DsxKeyboard.NUMBER, title, keys, true);
         return true;
     }
 
