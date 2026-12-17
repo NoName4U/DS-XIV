@@ -55,6 +55,8 @@ public class DsxKeyboard extends LinearLayout {
     private Runnable onHidden;
     private SizeListener sizeListener;
     private boolean allowFull;
+    /** the size build() is laying the keys out for */
+    private boolean builtFull;
 
     /** the keyboard switched between filling its screen and sitting along the bottom */
     public interface SizeListener {
@@ -156,6 +158,7 @@ public class DsxKeyboard extends LinearLayout {
         keys.removeAllViews();
         Context c = getContext();
         boolean full = isFull();
+        builtFull = full;
         // full: the rows share the screen's height; half: each row is as tall as its keys
         keys.setLayoutParams(full ? new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1)
                 : new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
@@ -350,7 +353,9 @@ public class DsxKeyboard extends LinearLayout {
     }
 
     private LayoutParams weight(float w) {
-        LayoutParams lp = new LayoutParams(0, LayoutParams.MATCH_PARENT, w);
+        // Full: each row's height is set, and the keys fill it. Half: the keys take their own height and the row fits them.
+        // (A key matching its row's height next to a fixed-height gap made Android size the row from the gap alone: 0.)
+        LayoutParams lp = new LayoutParams(0, builtFull ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT, w);
         int m = Ui.dp(getContext(), 2);
         lp.setMargins(m, m, m, m);
         return lp;
