@@ -2,7 +2,7 @@
 
 Each release's notes on GitHub come from its section here.
 
-## [0.9.5.1] - unreleased
+## [0.9.5.1] - 2026-12-18
 
 ### On the handheld
 - **The game list (Desktop / FINAL FANTASY XIV) has the new look too:** big glossy tiles in the middle of the screen, a green "Running" badge, and the teal ring around the selected game. A card under them names the selected game and says what A does.
