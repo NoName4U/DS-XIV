@@ -2,6 +2,16 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.9.5.1] - unreleased
+
+### On the handheld
+- **The game list (Desktop / FINAL FANTASY XIV) has the new look too:** big glossy tiles in the middle of the screen, a green "Running" badge, and the teal ring around the selected game. A card under them names the selected game and says what A does.
+- **Fixed: the companion page could close the whole app.** The page runs in its own process; when that process crashed (for example while changing XIV Duo's look), Android closed DS-XIV with it, stream and all. Now DS-XIV loads the page again and the stream carries on.
+- **New: Settings → App → Last problem report.** It shows up after DS-XIV closes on an error or the companion page crashes, with a Share button, so the report can be sent along. It holds only the error and where it happened: no addresses, keys or passwords.
+
+### DS-XIV Desktop
+- No changes, only the version number.
+
 ## [0.9.5] - 2026-12-18
 
 ### On the handheld

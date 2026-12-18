@@ -680,6 +680,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.limelight.dsxiv.CrashLog.install(this); // DS-XIV: keeps a report if the app closes on an error
         dsxivAlive = true;
 
         UiHelper.setLocale(this);

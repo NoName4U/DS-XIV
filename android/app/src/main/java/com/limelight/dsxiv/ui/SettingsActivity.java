@@ -184,6 +184,30 @@ public class SettingsActivity extends Activity {
             }
         });
         item(c, app, "Every setting", "All of the above in one list", Ui.MUTED, "Open", page(null));
+        final String problems = com.limelight.dsxiv.CrashLog.read(c);
+        if (problems != null) {
+            item(c, app, "Last problem report", "DS-XIV closed on an error, or the companion page crashed. Send this to help fix it",
+                    Ui.WARN, "Share", new Runnable() {
+                        @Override
+                        public void run() {
+                            Intent send = new Intent(Intent.ACTION_SEND);
+                            send.setType("text/plain");
+                            send.putExtra(Intent.EXTRA_SUBJECT, "DS-XIV problem report");
+                            send.putExtra(Intent.EXTRA_TEXT, problems);
+                            try {
+                                startActivity(Intent.createChooser(send, "Share the problem report"));
+                            } catch (RuntimeException ignored) {
+                            }
+                        }
+                    });
+            item(c, app, "Clear the problem report", "Once it's been sent", Ui.MUTED, "Clear", new Runnable() {
+                @Override
+                public void run() {
+                    com.limelight.dsxiv.CrashLog.clear(SettingsActivity.this);
+                    build();
+                }
+            });
+        }
         end(app);
 
         scroll.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

@@ -74,6 +74,9 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
     }
 
     private static int getLayoutIdForPreferences(PreferenceConfiguration prefs) {
+        if (true) {
+            return R.layout.dsx_app_item; // DS-XIV: glossy game tiles (see populateView)
+        }
         if (prefs.smallIconMode) {
             return R.layout.app_grid_item_small;
         }
@@ -162,31 +165,56 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
 
     @Override
     public void populateView(View parentView, ImageView imgView, ProgressBar prgView, TextView txtView, ImageView overlayView, AppView.AppObject obj) {
-        // Let the cached asset loader handle it
-        loader.populateImageView(obj.app, imgView, txtView);
-        // DS-XIV: rounded box art, light bold names
-        com.limelight.dsxiv.ui.Ui.roundCorners(imgView, 18);
+        // DS-XIV: a glossy tile for each game instead of the PC's box art (Desktop: a monitor; FFXIV: the DS-XIV crystal)
+        Context c = parentView.getContext();
+        String name = obj.app.getAppName() == null ? "" : obj.app.getAppName();
+        styleTile(c, imgView, name);
+        txtView.setText(name);
         txtView.setTextColor(com.limelight.dsxiv.ui.Ui.INK);
+        if (prgView != null) {
+            prgView.setVisibility(View.GONE);
+        }
+        overlayView.setVisibility(View.GONE);
+        TextView running = parentView.findViewById(R.id.dsx_running);
+        if (running != null) {
+            running.setBackground(com.limelight.dsxiv.ui.Ui.rounded(c, com.limelight.dsxiv.ui.Ui.GOOD, 9, 0));
+            running.setVisibility(obj.isRunning ? View.VISIBLE : View.GONE);
+        }
+        parentView.setAlpha(obj.isHidden ? 0.40f : 1.0f);
+    }
 
-        if (obj.isRunning) {
-            // Show the play button overlay
-            overlayView.setImageResource(R.drawable.dsx_ic_play);
-            overlayView.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
-            overlayView.setBackground(com.limelight.dsxiv.ui.Ui.squircle(overlayView.getContext(), com.limelight.dsxiv.ui.Ui.TEAL, 50));
-            int p = com.limelight.dsxiv.ui.Ui.dp(overlayView.getContext(), 12);
-            overlayView.setPadding(p, p, p, p);
-            overlayView.setContentDescription("Running");
-            overlayView.setVisibility(View.VISIBLE);
+    /** the tile's color and picture for a game, by its name */
+    public static void styleTile(Context c, ImageView img, String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        int palette;
+        int icon;
+        boolean mark = false;
+        if (n.contains("final fantasy") || n.contains("ffxiv")) {
+            palette = com.limelight.dsxiv.ui.Ui.BLUE;
+            icon = R.drawable.dsx_mark;
+            mark = true;
+        } else if (n.contains("desktop")) {
+            palette = com.limelight.dsxiv.ui.Ui.GRAY;
+            icon = R.drawable.dsx_ic_monitor;
+        } else if (n.contains("steam")) {
+            palette = com.limelight.dsxiv.ui.Ui.PURPLE;
+            icon = R.drawable.dsx_ic_controller;
+        } else {
+            int[] others = {com.limelight.dsxiv.ui.Ui.TEAL, com.limelight.dsxiv.ui.Ui.ORANGE, com.limelight.dsxiv.ui.Ui.PINK,
+                    com.limelight.dsxiv.ui.Ui.YELLOW, com.limelight.dsxiv.ui.Ui.PURPLE};
+            palette = others[Math.abs(n.hashCode() % others.length)];
+            icon = R.drawable.dsx_ic_play;
         }
-        else {
-            overlayView.setVisibility(View.GONE);
-        }
-
-        if (obj.isHidden) {
-            parentView.setAlpha(0.40f);
-        }
-        else {
-            parentView.setAlpha(1.0f);
+        img.setImageResource(icon);
+        img.setImageTintList(mark ? null : android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+        img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        img.setBackground(com.limelight.dsxiv.ui.Ui.squircle(c, palette, 142));
+        int pad = com.limelight.dsxiv.ui.Ui.dp(c, mark ? 26 : 38);
+        img.setPadding(pad, pad, pad, pad);
+        if (!com.limelight.dsxiv.ui.Ui.oled()) {
+            com.limelight.dsxiv.ui.Ui.roundCorners(img, 142 * 0.3f);
+            img.setClipToOutline(false);
+            img.setElevation(com.limelight.dsxiv.ui.Ui.dp(c, 8));
         }
     }
 }

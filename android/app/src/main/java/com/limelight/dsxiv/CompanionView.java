@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputFilter;
@@ -81,7 +82,10 @@ public class CompanionView extends FrameLayout {
     private final String url;
     private final FocusHost focusHost;
     private final Actions actions;
-    private final WebView web;
+    private WebView web;
+    /** where the page goes (a new page view replaces one whose renderer died) */
+    private FrameLayout body;
+    private int renderCrashes;
     private final LinearLayout waiting;
     private final TextView status;
     private final TextView guide;
@@ -163,7 +167,7 @@ public class CompanionView extends FrameLayout {
         if (bar != null) {
             column.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
-        FrameLayout body = new FrameLayout(context);
+        body = new FrameLayout(context);
         column.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         keyboard = new com.limelight.dsxiv.ui.DsxKeyboard(context);
         column.addView(keyboard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -179,47 +183,8 @@ public class CompanionView extends FrameLayout {
             }
         });
 
-        web = new WebView(context);
-        web.setBackgroundColor(Color.BLACK);
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setTextZoom(100);
-        s.setSupportZoom(false);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        web.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                // Stay on the companion; ignore links that would leave it.
-                String target = request.getUrl().toString();
-                return CompanionView.this.url == null || !target.startsWith(CompanionView.this.url);
-            }
-
-            @Override
-            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) {
-                    Log.w(TAG, "Companion page failed: " + error.getDescription());
-                    showWaiting();
-                }
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String loadedUrl) {
-                if (!destroyed && pageLoaded) {
-                    waiting.setVisibility(View.GONE);
-                    web.setVisibility(View.VISIBLE);
-                    if (ownKeyboard) {
-                        web.evaluateJavascript(PAGE_SCRIPT, null);
-                    }
-                }
-            }
-        });
-        web.addJavascriptInterface(new NativeApi(), "DuoNative");
-        // Touching the page must not take key focus: controller buttons keep going to the stream.
-        // Focus is taken only while typing (requestTextFocus below).
-        web.setFocusableInTouchMode(false);
-        web.setVisibility(View.INVISIBLE);
-        body.addView(web, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        web = newPage(context);
+        body.addView(web, 0, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // ---- the waiting screen ----
         waiting = new LinearLayout(context);
@@ -265,6 +230,87 @@ public class CompanionView extends FrameLayout {
             }
         } else {
             showWaiting();
+        }
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private WebView newPage(Context context) {
+        final WebView web = new WebView(context);
+        web.setBackgroundColor(Color.BLACK);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setTextZoom(100);
+        s.setSupportZoom(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                // Stay on the companion; ignore links that would leave it.
+                String target = request.getUrl().toString();
+                return CompanionView.this.url == null || !target.startsWith(CompanionView.this.url);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    Log.w(TAG, "Companion page failed: " + error.getDescription());
+                    showWaiting();
+                }
+            }
+
+            /**
+             * The page's renderer crashed or was killed (it runs in its own process). Without this, Android closes the
+             * whole app, stream and all. Instead: a fresh page view, and the page loads again.
+             */
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                boolean crashed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail.didCrash();
+                Log.w(TAG, "Companion page's renderer " + (crashed ? "crashed" : "was stopped by Android"));
+                CrashLog.note(getContext(), "Companion page's renderer " + (crashed ? "crashed" : "was stopped by Android")
+                        + " (DS-XIV reloaded the page)");
+                replacePage(view);
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String loadedUrl) {
+                if (!destroyed && pageLoaded && view == CompanionView.this.web) {
+                    waiting.setVisibility(View.GONE);
+                    web.setVisibility(View.VISIBLE);
+                    if (ownKeyboard) {
+                        web.evaluateJavascript(PAGE_SCRIPT, null);
+                    }
+                }
+            }
+        });
+        web.addJavascriptInterface(new NativeApi(), "DuoNative");
+        // Touching the page must not take key focus: controller buttons keep going to the stream.
+        // Focus is taken only while typing (requestTextFocus below).
+        web.setFocusableInTouchMode(false);
+        web.setVisibility(View.INVISIBLE);
+        return web;
+    }
+
+    /** a dead page view out, a new one in, then the page loads again (after a few crashes in a row: waits longer) */
+    private void replacePage(WebView dead) {
+        if (destroyed || dead != web) {
+            return;
+        }
+        renderCrashes++;
+        try {
+            body.removeView(dead);
+            dead.destroy();
+        } catch (RuntimeException ignored) {
+        }
+        web = newPage(getContext());
+        body.addView(web, 0, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        if (url != null) {
+            showWaiting();
+            if (renderCrashes > 3) {
+                main.removeCallbacks(probe);
+                main.postDelayed(probe, 30000); // it keeps crashing: don't loop
+            }
         }
     }
 
@@ -929,7 +975,7 @@ public class CompanionView extends FrameLayout {
     public void destroy() {
         destroyed = true;
         main.removeCallbacksAndMessages(null);
-        removeView(web);
+        body.removeView(web);
         web.destroy();
     }
 
@@ -943,7 +989,12 @@ public class CompanionView extends FrameLayout {
         /** what DS-XIV offers, as JSON (see shellInfo above) */
         @JavascriptInterface
         public String shellInfo() {
-            return CompanionView.this.shellInfo();
+            try {
+                return CompanionView.this.shellInfo();
+            } catch (RuntimeException e) { // never let the page's call take the app down
+                CrashLog.note(getContext(), "shellInfo: " + e);
+                return "{\"shell\":\"dsxiv\",\"v\":1}";
+            }
         }
 
         @JavascriptInterface

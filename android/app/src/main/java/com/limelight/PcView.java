@@ -347,6 +347,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.limelight.dsxiv.CrashLog.install(this); // DS-XIV: keeps a report if the app closes on an error
 
         // Assume we're in the foreground when created to avoid a race
         // between binding to CMS and onResume()

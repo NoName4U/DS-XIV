@@ -229,15 +229,21 @@ public final class Ui {
     public static Drawable ring(Context c, float radiusDp) {
         ensure(c);
         StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused}, ringAlways(c, radiusDp));
+        states.addState(new int[]{}, new ColorDrawable(Color.TRANSPARENT));
+        return states;
+    }
+
+    /** the selection ring, shown all the time (for a view marked selected by hand) */
+    public static Drawable ringAlways(Context c, float radiusDp) {
+        ensure(c);
         GradientDrawable outer = rounded(c, Color.TRANSPARENT, radiusDp, 0);
         outer.setStroke(dp(c, 3), FOCUS);
         GradientDrawable inner = rounded(c, Color.TRANSPARENT, Math.max(0, radiusDp - 3), 0);
         inner.setStroke(dp(c, 3), oled() ? 0xFF000000 : INK);
         LayerDrawable both = new LayerDrawable(new Drawable[]{outer, inner});
         both.setLayerInset(1, dp(c, 3), dp(c, 3), dp(c, 3), dp(c, 3));
-        states.addState(new int[]{android.R.attr.state_focused}, both);
-        states.addState(new int[]{}, new ColorDrawable(Color.TRANSPARENT));
-        return states;
+        return both;
     }
 
     /** a list's selection: the teal ring around the selected item (none while touching) */

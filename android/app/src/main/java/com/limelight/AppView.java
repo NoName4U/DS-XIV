@@ -659,12 +659,129 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                     R.layout.app_grid_view_small : R.layout.app_grid_view;
     }
 
+    // ---- DS-XIV: the game list's look ----
+
+    private View dsxSelected;
+
+    /** as many columns as there are games (up to what fits), the grid centered on the screen */
+    private void centerGrid(android.widget.GridView grid) {
+        View container = findViewById(R.id.appFragmentContainer);
+        int avail = container != null && container.getWidth() > 0 ? container.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        int col = com.limelight.dsxiv.ui.Ui.dp(this, 176), gap = com.limelight.dsxiv.ui.Ui.dp(this, 28);
+        int n = Math.max(1, appGridAdapter.getCount());
+        int fit = Math.max(1, (avail - com.limelight.dsxiv.ui.Ui.dp(this, 24) + gap) / (col + gap));
+        int cols = Math.min(n, fit);
+        grid.setNumColumns(cols);
+        android.view.ViewGroup.LayoutParams lp = grid.getLayoutParams();
+        if (lp != null) {
+            lp.width = cols * col + (cols - 1) * gap + grid.getPaddingLeft() + grid.getPaddingRight();
+            // one row: in the middle of the screen; more: from the top, scrolling
+            lp.height = n <= cols ? android.view.ViewGroup.LayoutParams.WRAP_CONTENT : android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+            if (lp instanceof android.widget.FrameLayout.LayoutParams) {
+                ((android.widget.FrameLayout.LayoutParams) lp).gravity = n <= cols ? android.view.Gravity.CENTER
+                        : android.view.Gravity.CENTER_HORIZONTAL;
+            }
+            grid.setLayoutParams(lp);
+        }
+        if (dsxSelected == null) {
+            // nothing selected yet (touch): the card shows the running game, or the first one
+            AppObject show = null;
+            for (int i = 0; i < appGridAdapter.getCount(); i++) {
+                AppObject o = (AppObject) appGridAdapter.getItem(i);
+                if (show == null || o.isRunning) {
+                    show = o;
+                }
+                if (o.isRunning) {
+                    break;
+                }
+            }
+            showNameCard(show);
+        }
+    }
+
+    private void markSelected(View view, AppObject app) {
+        if (dsxSelected != null && dsxSelected != view) {
+            View f = dsxSelected.findViewById(R.id.dsx_tile_frame);
+            if (f != null) {
+                f.setBackground(null);
+            }
+            dsxSelected.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+        }
+        dsxSelected = view;
+        if (view != null) {
+            View f = view.findViewById(R.id.dsx_tile_frame);
+            if (f != null) {
+                f.setBackground(com.limelight.dsxiv.ui.Ui.ringAlways(this, 142 * 0.3f + 9));
+            }
+            view.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120).start();
+        }
+        if (app != null) {
+            showNameCard(app);
+        }
+    }
+
+    private void showNameCard(AppObject app) {
+        View card = findViewById(R.id.dsx_name_card);
+        if (card == null) {
+            return;
+        }
+        if (app == null) {
+            card.setVisibility(View.GONE);
+            return;
+        }
+        card.setBackground(com.limelight.dsxiv.ui.Ui.glass(this, 18));
+        TextView title = findViewById(R.id.dsx_name_title);
+        TextView sub = findViewById(R.id.dsx_name_sub);
+        title.setTextColor(com.limelight.dsxiv.ui.Ui.INK);
+        sub.setTextColor(com.limelight.dsxiv.ui.Ui.MUTED);
+        title.setText(app.app.getAppName());
+        String pc = computer != null ? computer.name : "";
+        sub.setText(app.isRunning ? "Running on " + pc + "  \u00B7  A resumes  \u00B7  hold for more"
+                : lastRunningAppId != 0 ? "Another game is running  \u00B7  A for options"
+                : "On " + pc + "  \u00B7  A plays  \u00B7  hold for more");
+        card.setVisibility(View.VISIBLE);
+    }
+
     @Override
     public void receiveAbsListView(AbsListView listView) {
         listView.setAdapter(appGridAdapter);
-        // DS-XIV: the selected game wears the teal ring
-        listView.setSelector(com.limelight.dsxiv.ui.Ui.selectionRing(this, 26));
-        listView.setDrawSelectorOnTop(true);
+        // DS-XIV: the tiles centered; the selected one grows and wears the teal ring, its name in the card below
+        listView.setSelector(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        listView.setBackground(null);
+        if (listView instanceof android.widget.GridView) {
+            final android.widget.GridView grid = (android.widget.GridView) listView;
+            grid.setColumnWidth(com.limelight.dsxiv.ui.Ui.dp(this, 176));
+            grid.setHorizontalSpacing(com.limelight.dsxiv.ui.Ui.dp(this, 28));
+            grid.setVerticalSpacing(com.limelight.dsxiv.ui.Ui.dp(this, 8));
+            grid.setStretchMode(android.widget.GridView.NO_STRETCH);
+            int gp = com.limelight.dsxiv.ui.Ui.dp(this, 12);
+            grid.setPadding(gp, gp, gp, gp);
+            grid.setClipToPadding(false);
+            grid.setClipChildren(false);
+            appGridAdapter.registerDataSetObserver(new android.database.DataSetObserver() {
+                @Override
+                public void onChanged() {
+                    centerGrid(grid);
+                }
+            });
+            grid.post(new Runnable() {
+                @Override
+                public void run() {
+                    centerGrid(grid);
+                }
+            });
+        }
+        listView.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                markSelected(view, (AppObject) appGridAdapter.getItem(position));
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+                markSelected(null, null);
+            }
+        });
         listView.setOnItemClickListener(new OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> arg0, View arg1, int pos,
