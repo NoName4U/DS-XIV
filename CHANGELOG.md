@@ -2,7 +2,7 @@
 
 Each release's notes on GitHub come from its section here.
 
-## [0.9.5] - unreleased
+## [0.9.5] - 2026-12-18
 
 ### On the handheld
 - **A new look.** A navy-to-plum background with glass cards, glossy colored tiles and a teal ring around whatever the controller has selected. The home screens (both screens on the Retroid Pocket Duo), Settings, the game list, the bottom-screen keyboard and the one-time password popup all use it.

@@ -12,8 +12,8 @@ android {
         targetSdk 36
 
         // DS-XIV's own version (based on Moonlight 12.2)
-        versionName "0.9.4.3"
-        versionCode = 44
+        versionName "0.9.5"
+        versionCode = 45
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
