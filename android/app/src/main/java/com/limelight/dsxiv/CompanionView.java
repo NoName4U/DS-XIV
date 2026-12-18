@@ -70,6 +70,11 @@ public class CompanionView extends FrameLayout {
 
         /** Closes the side panel this view is in (null on a second screen) */
         Runnable closePanel();
+
+        /** what's playing, for the stream menu: e.g. "FINAL FANTASY XIV · Gaming PC" (null: unknown) */
+        default String nowPlaying() {
+            return null;
+        }
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -84,6 +89,15 @@ public class CompanionView extends FrameLayout {
     private TextView otpResult;
     private boolean destroyed;
     private boolean pageLoaded;
+    /** the bar over the page: hidden once XIV Duo's page shows its own DS-XIV button (shellReady) */
+    private View barView;
+    /** the native stream menu XIV Duo's DS-XIV button opens (openStreamMenu), or null */
+    private FrameLayout menuSheet;
+    private TextView menuStats;
+    private String statsLine = "Connecting...";
+    private boolean statsGood = true;
+    /** where XIV Duo's page is shown: "bottom", "top" or "panel" (see pageUrl) */
+    private volatile String screen = "bottom";
     private TextView statsText;
     private View statsDot;
     /** DS-XIV's own keyboard along the bottom (used on a second screen, where Android's keyboard would type into the game) */
@@ -137,7 +151,7 @@ public class CompanionView extends FrameLayout {
         this.url = url;
         this.focusHost = focusHost;
         this.actions = actions;
-        setBackgroundColor(Color.BLACK);
+        com.limelight.dsxiv.ui.Ui.paintBackground(this);
         float d = getResources().getDisplayMetrics().density;
 
         // the bar on top, the page under it
@@ -145,6 +159,7 @@ public class CompanionView extends FrameLayout {
         column.setOrientation(LinearLayout.VERTICAL);
         addView(column, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         View bar = actions != null ? buildBar(context) : null;
+        barView = bar;
         if (bar != null) {
             column.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
@@ -264,7 +279,7 @@ public class CompanionView extends FrameLayout {
             return null;
         }
         LinearLayout outer = com.limelight.dsxiv.ui.Ui.column(c, 0);
-        outer.setBackgroundColor(Color.BLACK);
+        outer.setBackgroundColor(com.limelight.dsxiv.ui.Ui.oled() ? Color.BLACK : 0xFF0B0F1A);
         LinearLayout row = com.limelight.dsxiv.ui.Ui.row(c, 6);
         int p = com.limelight.dsxiv.ui.Ui.dp(c, 8);
         row.setPadding(p, p, p, p);
@@ -310,7 +325,7 @@ public class CompanionView extends FrameLayout {
             outer.addView(stats, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         View line = new View(c);
-        line.setBackgroundColor(com.limelight.dsxiv.ui.Ui.EDGE);
+        line.setBackgroundColor(com.limelight.dsxiv.ui.Ui.GLASS_EDGE);
         outer.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, com.limelight.dsxiv.ui.Ui.dp(c, 1))));
         return outer;
     }
@@ -327,12 +342,204 @@ public class CompanionView extends FrameLayout {
 
     /** The connection line: e.g. "Play anywhere · 38 ms · 60 fps", with a green or amber dot. */
     public void setStats(String text, boolean good) {
-        if (statsText == null || destroyed) {
+        setStats(text, good, null);
+    }
+
+    /**
+     * The connection line, and the same numbers for XIV Duo's page: a {@code dsxiv:stats} event about every second,
+     * {@code {ms, fps, network, good}}. network: "home" or "anywhere" (null: unknown).
+     */
+    public void setStats(String text, boolean good, String network) {
+        if (destroyed) {
             return;
         }
-        statsText.setText(text);
-        statsDot.setBackground(com.limelight.dsxiv.ui.Ui.rounded(getContext(),
-                good ? com.limelight.dsxiv.ui.Ui.GOOD : com.limelight.dsxiv.ui.Ui.WARN, 4, 0));
+        statsLine = text;
+        statsGood = good;
+        if (statsText != null) {
+            statsText.setText(text);
+            statsDot.setBackground(com.limelight.dsxiv.ui.Ui.rounded(getContext(),
+                    good ? com.limelight.dsxiv.ui.Ui.GOOD : com.limelight.dsxiv.ui.Ui.WARN, 4, 0));
+        }
+        if (menuStats != null) {
+            menuStats.setText(text);
+            menuStats.setTextColor(good ? com.limelight.dsxiv.ui.Ui.GOOD_TEXT : com.limelight.dsxiv.ui.Ui.WARN);
+        }
+        if (pageLoaded && web.getVisibility() == View.VISIBLE && network != null) {
+            boolean fresh = StreamStats.fresh();
+            int ms = fresh ? StreamStats.rttMs() : -1;
+            String fps = fresh ? String.format(java.util.Locale.US, "%.0f", StreamStats.fps()) : "null";
+            web.evaluateJavascript("window.dispatchEvent(new CustomEvent('dsxiv:stats',{detail:{ms:" + (ms >= 0 ? ms : "null")
+                    + ",fps:" + fps + ",network:'" + ("anywhere".equals(network) ? "anywhere" : "home") + "',good:" + good + "}}));", null);
+        }
+    }
+
+    // ---- XIV Duo's page in DS-XIV: the address it's opened with, and the native stream menu ----
+
+    /**
+     * The page's address, telling XIV Duo it runs in DS-XIV: {@code ?shell=dsxiv&screen=bottom|top|panel&theme=dark|oled&v=1},
+     * plus {@code &key=} with the pairing key DS-XIV Desktop read from the plugin's settings, when there is one. The
+     * page saves the key and takes it out of the address. Never logged: it holds the key.
+     */
+    private String pageUrl() {
+        Context c = getContext();
+        if (actions != null && actions.closePanel() != null) {
+            screen = "panel";
+        } else {
+            // the main display: a Duo's top screen (the game is on the bottom one), or the only screen
+            android.view.Display d = getDisplay();
+            screen = d != null && d.getDisplayId() == android.view.Display.DEFAULT_DISPLAY ? "top" : "bottom";
+        }
+        StringBuilder q = new StringBuilder("shell=dsxiv&screen=").append(screen)
+                .append("&theme=").append(com.limelight.dsxiv.ui.Ui.THEME_OLED.equals(com.limelight.dsxiv.ui.Ui.theme(c)) ? "oled" : "dark")
+                .append("&v=1");
+        String key = CompanionConfig.pairingKey(c);
+        if (key != null && !key.isEmpty()) {
+            try {
+                q.append("&key=").append(java.net.URLEncoder.encode(key, "UTF-8"));
+            } catch (java.io.UnsupportedEncodingException ignored) {
+            }
+        }
+        String base = url, hash = "";
+        int h = base.indexOf('#');
+        if (h >= 0) {
+            hash = base.substring(h);
+            base = base.substring(0, h);
+        }
+        return base + (base.contains("?") ? "&" : "?") + q + hash;
+    }
+
+    /** what XIV Duo's page can ask DS-XIV about itself (DuoNative.shellInfo) */
+    private String shellInfo() {
+        boolean streaming = actions != null;
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            o.put("shell", "dsxiv");
+            o.put("v", 1);
+            o.put("version", com.limelight.BuildConfig.VERSION_NAME);
+            o.put("screen", screen);
+            o.put("theme", com.limelight.dsxiv.ui.Ui.oled() ? "oled" : "dark");
+            o.put("streaming", streaming);
+            o.put("streamMenu", streaming);
+            o.put("stats", streaming);
+            o.put("keyboard", ownKeyboard);
+            o.put("canSwap", streaming && actions.swap() != null);
+            o.put("canPickMonitor", streaming && actions.pickMonitor() != null);
+            o.put("canEnd", streaming && actions.endStream() != null);
+            o.put("canClosePanel", streaming && actions.closePanel() != null);
+        } catch (org.json.JSONException ignored) {
+        }
+        return o.toString();
+    }
+
+    /**
+     * The stream menu, for XIV Duo's DS-XIV button: what's playing and the connection, then Keyboard, Swap, Monitor,
+     * End (and Close panel in the side panel). Touch only: the controller stays with the game.
+     */
+    public void openStreamMenu() {
+        if (destroyed || actions == null || menuSheet != null) {
+            return;
+        }
+        final Context c = getContext();
+        final FrameLayout scrim = new FrameLayout(c);
+        scrim.setBackgroundColor(0x99000000);
+        scrim.setClickable(true);
+        scrim.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                closeStreamMenu();
+            }
+        });
+
+        boolean panel = actions.closePanel() != null;
+        LinearLayout card = com.limelight.dsxiv.ui.Ui.column(c, 14);
+        card.setClickable(true); // taps on the card don't close it
+        card.setBackground(com.limelight.dsxiv.ui.Ui.oled() ? com.limelight.dsxiv.ui.Ui.glass(c, 26)
+                : com.limelight.dsxiv.ui.Ui.rounded(c, 0xF2182034, 26, 0x33FFFFFF));
+        int p = com.limelight.dsxiv.ui.Ui.dp(c, panel ? 14 : 18);
+        card.setPadding(p, p, p, p);
+
+        LinearLayout head = com.limelight.dsxiv.ui.Ui.row(c, 14);
+        head.addView(com.limelight.dsxiv.ui.Ui.badge(c, com.limelight.dsxiv.ui.Ui.BLUE, com.limelight.R.drawable.dsx_ic_play, panel ? 48 : 60));
+        LinearLayout words = com.limelight.dsxiv.ui.Ui.column(c, 2);
+        TextView kick = com.limelight.dsxiv.ui.Ui.label(c, "Now playing");
+        kick.setTextColor(com.limelight.dsxiv.ui.Ui.oled() ? com.limelight.dsxiv.ui.Ui.FOCUS : 0xFFBFE6FB);
+        words.addView(kick);
+        String playing = actions.nowPlaying();
+        TextView name = com.limelight.dsxiv.ui.Ui.title(c, playing != null && !playing.isEmpty() ? playing : "Streaming", panel ? 16 : 19);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        words.addView(name);
+        menuStats = com.limelight.dsxiv.ui.Ui.text(c, statsLine, 12, statsGood ? com.limelight.dsxiv.ui.Ui.GOOD_TEXT : com.limelight.dsxiv.ui.Ui.WARN, true);
+        menuStats.setSingleLine(true);
+        menuStats.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        words.addView(menuStats);
+        head.addView(words, com.limelight.dsxiv.ui.Ui.weight(1));
+        android.widget.FrameLayout x = com.limelight.dsxiv.ui.Ui.iconButton(c, com.limelight.R.drawable.dsx_ic_close, "Close the menu", new Runnable() {
+            @Override
+            public void run() {
+                closeStreamMenu();
+            }
+        });
+        x.setFocusable(false);
+        head.addView(x);
+        card.addView(head, com.limelight.dsxiv.ui.Ui.fillWidth());
+
+        LinearLayout tiles = com.limelight.dsxiv.ui.Ui.row(c, 4);
+        tiles.setGravity(Gravity.TOP);
+        tiles.setBaselineAligned(false);
+        int size = panel ? 52 : 68;
+        addMenuTile(c, tiles, com.limelight.dsxiv.ui.Ui.TEAL, com.limelight.R.drawable.dsx_ic_keyboard, "Keyboard", size, actions.keyboard());
+        addMenuTile(c, tiles, com.limelight.dsxiv.ui.Ui.PURPLE, com.limelight.R.drawable.dsx_ic_swap, "Swap", size, actions.swap());
+        addMenuTile(c, tiles, com.limelight.dsxiv.ui.Ui.PINK, com.limelight.R.drawable.dsx_ic_monitor, "Monitor", size, actions.pickMonitor());
+        addMenuTile(c, tiles, com.limelight.dsxiv.ui.Ui.RED, com.limelight.R.drawable.dsx_ic_stop, "End", size, actions.endStream());
+        addMenuTile(c, tiles, com.limelight.dsxiv.ui.Ui.GRAY, com.limelight.R.drawable.dsx_ic_chevron, panel ? "Close panel" : "Close", size,
+                panel ? actions.closePanel() : null);
+        card.addView(tiles, com.limelight.dsxiv.ui.Ui.fillWidth());
+
+        int m = com.limelight.dsxiv.ui.Ui.dp(c, panel ? 8 : 16);
+        int maxW = com.limelight.dsxiv.ui.Ui.dp(c, 560);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(getWidth() > 2 * m ? Math.min(maxW, getWidth() - 2 * m)
+                : ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        clp.setMargins(m, m, m, m);
+        scrim.addView(card, clp);
+        menuSheet = scrim;
+        addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    private void addMenuTile(Context c, LinearLayout into, int palette, int icon, String title, int size, final Runnable action) {
+        if (action == null) {
+            return;
+        }
+        com.limelight.dsxiv.ui.Ui.GlossTile t = new com.limelight.dsxiv.ui.Ui.GlossTile(c, palette, icon, title, size, false, new Runnable() {
+            @Override
+            public void run() {
+                closeStreamMenu();
+                action.run();
+            }
+        });
+        t.view.setFocusable(false); // the controller stays with the game
+        into.addView(t.view, com.limelight.dsxiv.ui.Ui.weight(1));
+    }
+
+    public void closeStreamMenu() {
+        if (menuSheet != null) {
+            removeView(menuSheet);
+            menuSheet = null;
+            menuStats = null;
+        }
+    }
+
+    /** true while the stream menu is open (Back closes it) */
+    public boolean isStreamMenuOpen() {
+        return menuSheet != null;
+    }
+
+    /** XIV Duo's page shows its own DS-XIV button now: the bar over it goes. */
+    private void onShellReady() {
+        if (barView != null && actions != null) {
+            barView.setVisibility(View.GONE);
+        }
     }
 
     static GradientDrawable pill(float d) {
@@ -555,6 +762,11 @@ public class CompanionView extends FrameLayout {
             return;
         }
         pageLoaded = false;
+        // the page is gone: bring DS-XIV's own bar back, so Swap, Keyboard and End stay at hand
+        if (barView != null) {
+            barView.setVisibility(View.VISIBLE);
+        }
+        closeStreamMenu();
         if (keyboard.isShown(pageKeys)) {
             keyboard.hide();
         }
@@ -583,7 +795,7 @@ public class CompanionView extends FrameLayout {
                         }
                         if (up) {
                             pageLoaded = true;
-                            web.loadUrl(url);
+                            web.loadUrl(pageUrl());
                         } else {
                             askPc();
                             main.postDelayed(probe, RETRY_MS);
@@ -726,6 +938,50 @@ public class CompanionView extends FrameLayout {
         @JavascriptInterface
         public void log(String msg) {
             Log.i(TAG, "companion: " + msg);
+        }
+
+        /** what DS-XIV offers, as JSON (see shellInfo above) */
+        @JavascriptInterface
+        public String shellInfo() {
+            return CompanionView.this.shellInfo();
+        }
+
+        @JavascriptInterface
+        public void openStreamMenu() {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    CompanionView.this.openStreamMenu();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void closeStreamMenu() {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    CompanionView.this.closeStreamMenu();
+                }
+            });
+        }
+
+        /** the page shows its DS-XIV button (version 1 of this contract): DS-XIV's own bar can go */
+        @JavascriptInterface
+        public void shellReady(int version) {
+            shellReady();
+        }
+
+        @JavascriptInterface
+        public void shellReady() {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (!destroyed && pageLoaded) {
+                        onShellReady();
+                    }
+                }
+            });
         }
 
         @JavascriptInterface

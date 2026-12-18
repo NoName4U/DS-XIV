@@ -366,30 +366,92 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (dsxivOtpDialog != null || isFinishing() || System.currentTimeMillis() - dsxivOtpSentAt < 8000) {
             return;
         }
-        float d = getResources().getDisplayMetrics().density;
-        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int pad = (int) (20 * d);
-        box.setPadding(pad, (int) (8 * d), pad, 0);
+        // DS-XIV: a glass card with six boxes for the digits; the digits go into a hidden field
+        final android.content.Context uc = this;
+        com.limelight.dsxiv.ui.Ui.ensure(uc);
+        android.widget.LinearLayout box = com.limelight.dsxiv.ui.Ui.column(uc, 14);
+        box.setBackground(com.limelight.dsxiv.ui.Ui.oled() ? com.limelight.dsxiv.ui.Ui.glass(uc, 26)
+                : com.limelight.dsxiv.ui.Ui.rounded(uc, 0xF5182034, 26, 0x33FFFFFF));
+        int pad = com.limelight.dsxiv.ui.Ui.dp(uc, 22);
+        box.setPadding(pad, pad, pad, com.limelight.dsxiv.ui.Ui.dp(uc, 18));
+        android.widget.LinearLayout head = com.limelight.dsxiv.ui.Ui.row(uc, 14);
+        head.addView(com.limelight.dsxiv.ui.Ui.badge(uc, com.limelight.dsxiv.ui.Ui.YELLOW, com.limelight.R.drawable.dsx_ic_keyboard, 48));
+        android.widget.LinearLayout words = com.limelight.dsxiv.ui.Ui.column(uc, 2);
+        words.addView(com.limelight.dsxiv.ui.Ui.title(uc, "One-time password", 20));
+        words.addView(com.limelight.dsxiv.ui.Ui.muted(uc, "XIVLauncher is asking for the 6-digit code from your authenticator app.", 13));
+        head.addView(words, com.limelight.dsxiv.ui.Ui.weight(1));
+        box.addView(head, com.limelight.dsxiv.ui.Ui.fillWidth());
+
         final android.widget.EditText field = new android.widget.EditText(this);
         field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
-        field.setHint("6 digits");
-        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26);
-        field.setLetterSpacing(0.3f);
-        field.setGravity(android.view.Gravity.CENTER);
-        final android.widget.TextView note = new android.widget.TextView(this);
-        note.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        box.addView(field);
-        box.addView(note);
+        field.setCursorVisible(false);
+        field.setBackground(null);
+        field.setTextColor(android.graphics.Color.TRANSPARENT);
+        field.setAlpha(0.01f); // typed into, but the six boxes show the digits
+        final android.widget.TextView[] digits = new android.widget.TextView[6];
+        android.widget.LinearLayout boxes = com.limelight.dsxiv.ui.Ui.row(uc, 8);
+        boxes.setGravity(android.view.Gravity.CENTER);
+        for (int i = 0; i < 6; i++) {
+            digits[i] = com.limelight.dsxiv.ui.Ui.text(uc, "", 26, com.limelight.dsxiv.ui.Ui.INK, true);
+            digits[i].setGravity(android.view.Gravity.CENTER);
+            boxes.addView(digits[i], new android.widget.LinearLayout.LayoutParams(com.limelight.dsxiv.ui.Ui.dp(uc, 46),
+                    com.limelight.dsxiv.ui.Ui.dp(uc, 58)));
+        }
+        final Runnable paintBoxes = new Runnable() {
+            @Override
+            public void run() {
+                String t = field.getText().toString();
+                for (int i = 0; i < 6; i++) {
+                    digits[i].setText(i < t.length() ? String.valueOf(t.charAt(i)) : "");
+                    boolean next = i == Math.min(t.length(), 5);
+                    android.graphics.drawable.GradientDrawable g = com.limelight.dsxiv.ui.Ui.rounded(uc,
+                            com.limelight.dsxiv.ui.Ui.oled() ? 0xFF000000 : 0x1FFFFFFF, 14, 0);
+                    g.setStroke(com.limelight.dsxiv.ui.Ui.dp(uc, next ? 2 : 1),
+                            next ? com.limelight.dsxiv.ui.Ui.FOCUS : com.limelight.dsxiv.ui.Ui.GLASS_EDGE);
+                    digits[i].setBackground(g);
+                }
+            }
+        };
+        paintBoxes.run();
+        android.widget.FrameLayout boxFrame = new android.widget.FrameLayout(uc);
+        boxFrame.addView(field, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        boxFrame.addView(boxes, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        boxes.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                field.performClick();
+                field.requestFocus();
+                if (!field.getShowSoftInputOnFocus()) {
+                    return;
+                }
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.showSoftInput(field, 0);
+                }
+            }
+        });
+        box.addView(boxFrame, com.limelight.dsxiv.ui.Ui.fillWidth());
+        final android.widget.TextView note = com.limelight.dsxiv.ui.Ui.muted(uc, "", 13);
+        note.setGravity(android.view.Gravity.CENTER);
+        box.addView(note, com.limelight.dsxiv.ui.Ui.fillWidth());
+        final android.widget.LinearLayout buttons = com.limelight.dsxiv.ui.Ui.row(uc, 10);
+        box.addView(buttons, com.limelight.dsxiv.ui.Ui.fillWidth());
+        android.widget.FrameLayout outer = new android.widget.FrameLayout(uc);
+        int side = com.limelight.dsxiv.ui.Ui.dp(uc, 8);
+        outer.setPadding(side, side, side, side);
+        outer.addView(box, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
-                .setTitle("One-time password")
-                .setMessage("XIVLauncher is asking for your one-time password.")
-                .setView(box)
-                .setPositiveButton("Send", null)
-                .setNegativeButton("Not now", null)
+                .setView(outer)
                 .create();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
         final Runnable send = new Runnable() {
             @Override
             public void run() {
@@ -438,6 +500,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
             @Override
             public void afterTextChanged(android.text.Editable s) {
+                paintBoxes.run();
                 if (s.length() == 6) {
                     send.run(); // sends by itself once all 6 digits are in
                 }
@@ -488,15 +551,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
             });
         }
+        android.widget.TextView later = com.limelight.dsxiv.ui.Ui.button(uc, "B  Not now", "", 48, new Runnable() {
+            @Override
+            public void run() {
+                dlg.dismiss();
+            }
+        });
+        android.widget.TextView sendButton = com.limelight.dsxiv.ui.Ui.button(uc, "A  Send", "primary", 48, send);
+        buttons.addView(later, com.limelight.dsxiv.ui.Ui.weight(1));
+        buttons.addView(sendButton, com.limelight.dsxiv.ui.Ui.weight(1));
         dlg.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
             @Override
             public void onShow(android.content.DialogInterface di) {
-                dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        send.run();
-                    }
-                });
                 field.requestFocus();
                 if (padBelow) {
                     showPad.run();

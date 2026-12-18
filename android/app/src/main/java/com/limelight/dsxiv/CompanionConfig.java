@@ -41,6 +41,10 @@ public final class CompanionConfig {
     public static CompanionConfig read(Context context) {
         SharedPreferences p = PreferenceManager.getDefaultSharedPreferences(context);
         int port = DEFAULT_PORT;
+        int pluginPort = new DesktopLink(context).duoPort();
+        if (pluginPort > 0 && pluginPort < 65536) {
+            port = pluginPort; // XIV Duo's own setting, from DS-XIV Desktop; the port setting here wins
+        }
         try {
             int parsed = Integer.parseInt(p.getString(KEY_PORT, "").trim());
             if (parsed > 0 && parsed < 65536) {
@@ -55,6 +59,12 @@ public final class CompanionConfig {
                 port,
                 p.getBoolean(KEY_PANEL_BUTTON, true),
                 p.getString(KEY_AUTOSTART_APP, DEFAULT_AUTOSTART_APP).trim());
+    }
+
+    /** XIV Duo's pairing key for the companion page's address (null: none). Never log it. */
+    public static String pairingKey(Context context) {
+        String k = new DesktopLink(context).duoKey();
+        return k == null || k.isEmpty() ? null : k;
     }
 
     /**

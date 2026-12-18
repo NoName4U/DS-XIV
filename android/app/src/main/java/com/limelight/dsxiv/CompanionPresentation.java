@@ -62,6 +62,11 @@ public class CompanionPresentation extends Presentation {
         }
     }
 
+    /** the companion view on this screen (null once closed) */
+    public CompanionView companionView() {
+        return view;
+    }
+
     /** The keyboard along the bottom of this screen (null once closed) */
     public com.limelight.dsxiv.ui.DsxKeyboard keyboard() {
         return view != null ? view.keyboard() : null;

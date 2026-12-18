@@ -322,6 +322,12 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
         TextView label = findViewById(R.id.appListText);
         setTitle(computerName);
         label.setText(computerName);
+        // DS-XIV: the app's look (gradient, or black on OLED), a bold light title
+        com.limelight.dsxiv.ui.Ui.paintBackground(findViewById(android.R.id.content));
+        label.setTextColor(com.limelight.dsxiv.ui.Ui.INK);
+        label.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+        label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 24);
+        label.setPadding(0, com.limelight.dsxiv.ui.Ui.dp(this, 14), 0, com.limelight.dsxiv.ui.Ui.dp(this, 8));
 
         // Bind to the computer manager service
         bindService(new Intent(this, ComputerManagerService.class), serviceConnection,
@@ -656,6 +662,9 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
     @Override
     public void receiveAbsListView(AbsListView listView) {
         listView.setAdapter(appGridAdapter);
+        // DS-XIV: the selected game wears the teal ring
+        listView.setSelector(com.limelight.dsxiv.ui.Ui.selectionRing(this, 26));
+        listView.setDrawSelectorOnTop(true);
         listView.setOnItemClickListener(new OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> arg0, View arg1, int pos,

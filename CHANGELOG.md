@@ -2,6 +2,20 @@
 
 Each release's notes on GitHub come from its section here.
 
+## [0.9.5] - unreleased
+
+### On the handheld
+- **A new look.** A navy-to-plum background with glass cards, glossy colored tiles and a teal ring around whatever the controller has selected. The home screens (both screens on the Retroid Pocket Duo), Settings, the game list, the bottom-screen keyboard and the one-time password popup all use it.
+- **OLED black.** Settings → App → OLED black switches every screen to true black, with near-black cards and thin outlines. It saves power on OLED screens, and the companion page is told about it too.
+- **The one-time password popup is new:** a card with six boxes for the digits, and Send / Not now buttons. With two screens the number pad still opens on the bottom screen.
+- **The keyboard has colored keys:** teal Enter, red ⌫, purple ?123, gray Hide and orange Full/Half, with glass letter keys (black on OLED).
+- **XIV Duo pairs by itself.** DS-XIV Desktop reads XIV Duo's pairing key from the plugin's settings on the PC and passes it to the paired handheld, which opens the companion with it. No key to type. It only goes to handhelds paired with DS-XIV Desktop, and it's never written to a log.
+- **Ready for XIV Duo's DS-XIV mode.** The companion page now knows it runs inside DS-XIV, on which screen, and in which look. A newer XIV Duo can show its own DS-XIV button: it opens a stream menu with what's playing, the connection, and Keyboard, Swap, Monitor and End (plus Close panel on a phone). It also gets the connection numbers every second. Once XIV Duo shows its button, DS-XIV's own bar over the page goes away, and it comes back if the page drops. With an older XIV Duo, nothing changes.
+- Back closes the stream menu first.
+
+### DS-XIV Desktop
+- Sends XIV Duo's pairing key and port to paired handhelds. It reads `xivduo.json` from the plugin's newest version folder, or else from XIVLauncher's folder (`%AppData%\XIVLauncher` on Windows, `~/.xlcore` or the Flatpak folder on Linux). There's no key to send when XIV Duo is set not to need one.
+
 ## [0.9.4.3] - 2026-12-17
 
 ### On the handheld

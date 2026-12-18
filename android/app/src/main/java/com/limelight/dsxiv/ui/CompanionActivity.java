@@ -35,10 +35,10 @@ public class CompanionActivity extends Activity {
         String url = CompanionConfig.read(c).urlFor(host);
 
         LinearLayout root = Ui.column(c, 0);
-        root.setBackgroundColor(Ui.BG);
+        Ui.paintBackground(root);
         root.setFitsSystemWindows(true);
         LinearLayout bar = Ui.row(c, 10);
-        bar.setBackgroundColor(Ui.SIDE);
+        bar.setBackgroundColor(Ui.GLASS);
         bar.setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 14), Ui.dp(c, 8));
         bar.addView(Ui.iconButton(c, R.drawable.dsx_ic_chevron_left, "Back", new Runnable() {
             @Override

@@ -124,6 +124,16 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             }
 
             @Override
+            public String nowPlaying() {
+                String app = game.getIntent().getStringExtra(com.limelight.Game.EXTRA_APP_NAME);
+                String pc = game.getIntent().getStringExtra(com.limelight.Game.EXTRA_PC_NAME);
+                if (app == null || app.isEmpty()) {
+                    return pc;
+                }
+                return pc == null || pc.isEmpty() ? app : app + " \u00B7 " + pc;
+            }
+
+            @Override
             public Runnable closePanel() {
                 if (twoScreens) {
                     return null;
@@ -263,14 +273,9 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
             } else {
                 text = where;
             }
-            if (presentation != null) {
-                presentation.setStats(text, good);
-            }
-            if (top != null) {
-                top.setStats(text, good);
-            }
-            if (panelView != null) {
-                panelView.setStats(text, good);
+            String network = Anywhere.LOCAL.equals(streamHost) ? "anywhere" : "home";
+            for (CompanionView v : companionViews()) {
+                v.setStats(text, good, network);
             }
             handler.postDelayed(this, 1000);
         }
@@ -523,7 +528,28 @@ public class CompanionScreens implements DisplayManager.DisplayListener {
      * The phone's Back (button or swipe) during a stream on one screen: opens the side panel (End, Monitor, the companion),
      * or closes it. True when handled; false with two screens, where Back works as before.
      */
+    /** the companion views showing now: second screen, main screen, side panel */
+    private java.util.List<CompanionView> companionViews() {
+        java.util.List<CompanionView> out = new java.util.ArrayList<>();
+        if (presentation != null && presentation.companionView() != null) {
+            out.add(presentation.companionView());
+        }
+        if (top != null && top.companionView() != null) {
+            out.add(top.companionView());
+        }
+        if (panelView != null) {
+            out.add(panelView);
+        }
+        return out;
+    }
+
     public boolean onBack() {
+        for (CompanionView v : companionViews()) {
+            if (v.isStreamMenuOpen()) {
+                v.closeStreamMenu(); // Back closes XIV Duo's stream menu first
+                return true;
+            }
+        }
         com.limelight.dsxiv.ui.DsxKeyboard k = secondScreenKeyboard();
         if (k != null && k.isOpen()) {
             k.hide(); // Back closes the keyboard on the second screen first

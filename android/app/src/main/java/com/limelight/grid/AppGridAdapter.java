@@ -164,10 +164,18 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
     public void populateView(View parentView, ImageView imgView, ProgressBar prgView, TextView txtView, ImageView overlayView, AppView.AppObject obj) {
         // Let the cached asset loader handle it
         loader.populateImageView(obj.app, imgView, txtView);
+        // DS-XIV: rounded box art, light bold names
+        com.limelight.dsxiv.ui.Ui.roundCorners(imgView, 18);
+        txtView.setTextColor(com.limelight.dsxiv.ui.Ui.INK);
 
         if (obj.isRunning) {
             // Show the play button overlay
-            overlayView.setImageResource(R.drawable.ic_play);
+            overlayView.setImageResource(R.drawable.dsx_ic_play);
+            overlayView.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+            overlayView.setBackground(com.limelight.dsxiv.ui.Ui.squircle(overlayView.getContext(), com.limelight.dsxiv.ui.Ui.TEAL, 50));
+            int p = com.limelight.dsxiv.ui.Ui.dp(overlayView.getContext(), 12);
+            overlayView.setPadding(p, p, p, p);
+            overlayView.setContentDescription("Running");
             overlayView.setVisibility(View.VISIBLE);
         }
         else {

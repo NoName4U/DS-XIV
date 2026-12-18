@@ -125,7 +125,7 @@ public final class HomeScreen {
     /** phone, upright: scrolling content and a navigation bar at the bottom */
     private View buildPhone(Context c) {
         LinearLayout rootView = Ui.column(c, 0);
-        rootView.setBackgroundColor(Ui.BG);
+        Ui.paintBackground(rootView);
 
         LinearLayout content = Ui.column(c, 0);
         content.setPadding(Ui.dp(c, 20), Ui.dp(c, 16), Ui.dp(c, 20), Ui.dp(c, 24));
@@ -153,10 +153,10 @@ public final class HomeScreen {
         rootView.addView(scroll(c, content, false), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         View line = new View(c);
-        line.setBackgroundColor(Ui.EDGE);
+        line.setBackgroundColor(Ui.GLASS_EDGE);
         rootView.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 1))));
         final LinearLayout nav = Ui.row(c, 0);
-        nav.setBackgroundColor(Ui.SIDE);
+        nav.setBackgroundColor(Ui.GLASS);
         final int navPad = Ui.dp(c, 6);
         nav.setPadding(Ui.dp(c, 12), navPad, Ui.dp(c, 12), navPad);
         addNav(c, nav, false);
@@ -169,11 +169,11 @@ public final class HomeScreen {
     private View buildRail(Context c) {
         LinearLayout rootView = Ui.row(c, 0);
         rootView.setGravity(Gravity.NO_GRAVITY);
-        rootView.setBackgroundColor(Ui.BG);
+        Ui.paintBackground(rootView);
 
         LinearLayout rail = Ui.column(c, 6);
         rail.setGravity(Gravity.CENTER_HORIZONTAL);
-        rail.setBackgroundColor(Ui.SIDE);
+        rail.setBackgroundColor(Ui.GLASS);
         int railW = tablet ? 92 : 76;
         rail.setPadding(Ui.dp(c, 6), Ui.dp(c, tablet ? 28 : 16), Ui.dp(c, 6), Ui.dp(c, 16));
         ImageView mark = new ImageView(c);
@@ -191,7 +191,7 @@ public final class HomeScreen {
         }));
         rootView.addView(rail, new LinearLayout.LayoutParams(Ui.dp(c, railW), ViewGroup.LayoutParams.MATCH_PARENT));
         View line = new View(c);
-        line.setBackgroundColor(Ui.EDGE);
+        line.setBackgroundColor(Ui.GLASS_EDGE);
         rootView.addView(line, new LinearLayout.LayoutParams(Math.max(1, Ui.dp(c, 1)), ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout content = Ui.column(c, 0);
@@ -254,7 +254,6 @@ public final class HomeScreen {
     /** a dual-screen handheld's main screen: the PC and other PCs here; the tiles go on the other screen */
     private View buildDual(Context c) {
         LinearLayout content = Ui.column(c, 0);
-        content.setBackgroundColor(Ui.BG);
         content.setPadding(Ui.dp(c, 28), Ui.dp(c, 20), Ui.dp(c, 28), Ui.dp(c, 22));
         LinearLayout header = Ui.row(c, 8);
         header.addView(lockup(c, 30));
@@ -291,13 +290,15 @@ public final class HomeScreen {
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         blp.topMargin = Ui.dp(c, 20);
         content.addView(body, blp);
-        return scroll(c, content, true);
+        ScrollView s = scroll(c, content, true);
+        Ui.paintBackground(s);
+        return s;
     }
 
     private static ScrollView scroll(Context c, View content, boolean fill) {
         ScrollView s = new ScrollView(c);
         s.setFillViewport(fill);
-        s.setBackgroundColor(Ui.BG);
+        s.setBackground(null);
         s.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return s;
     }
@@ -376,25 +377,46 @@ public final class HomeScreen {
 
     private View hero(Context c, int nameSp, int buttonDp, boolean fill) {
         FrameLayout frame = new FrameLayout(c);
-        frame.setBackground(Ui.rounded(c, Ui.CARD, tablet ? 26 : 22, Ui.EDGE));
+        frame.setBackground(Ui.glass(c, tablet || kind == Screens.Kind.DUAL ? 30 : 24));
         frame.setClipToOutline(true);
-        // the soft blue circle in the corner
-        View glow = new View(c);
-        glow.setBackground(Ui.rounded(c, Ui.ACCENT, 150, 0));
-        glow.setAlpha(0.08f);
-        int g = Ui.dp(c, tablet ? 300 : 200);
-        FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(g, g, Gravity.TOP | Gravity.END);
-        glp.topMargin = -g / 4;
-        glp.rightMargin = -g / 4;
-        frame.addView(glow, glp);
+        if (!Ui.oled()) {
+            // a soft blue light in the corner
+            View glow = new View(c);
+            glow.setBackground(Ui.rounded(c, 0xFF6FB7FF, 150, 0));
+            glow.setAlpha(0.10f);
+            int g = Ui.dp(c, tablet ? 300 : 220);
+            FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(g, g, Gravity.TOP | Gravity.END);
+            glp.topMargin = -g / 3;
+            glp.rightMargin = -g / 3;
+            frame.addView(glow, glp);
+        }
+        // big screens: the game's glossy tile beside the words; phones: a small one beside the name
+        boolean big = fill && (kind == Screens.Kind.DUAL || tablet);
+        int badgeDp = big ? (kind == Screens.Kind.DUAL ? 150 : 140) : 58;
+
+        LinearLayout outer = Ui.row(c, big ? 26 : 0);
+        outer.setGravity(big ? Gravity.CENTER_VERTICAL : Gravity.NO_GRAVITY);
+        outer.setBaselineAligned(false);
+        int pad = Ui.dp(c, tablet ? 30 : kind == Screens.Kind.DUAL ? 26 : 20);
+        outer.setPadding(pad, pad, pad, pad);
+        if (big) {
+            outer.addView(bigBadge(c, badgeDp));
+        }
 
         LinearLayout col = Ui.column(c, 0);
-        int pad = Ui.dp(c, tablet ? 32 : kind == Screens.Kind.DUAL ? 28 : 22);
-        col.setPadding(pad, pad, pad, pad);
-        LinearLayout top = Ui.row(c, 0);
+        LinearLayout top = Ui.row(c, 14);
+        if (!big) {
+            top.addView(Ui.badge(c, Ui.BLUE, R.drawable.dsx_ic_play, badgeDp));
+        }
+        LinearLayout words = Ui.column(c, 0);
         heroLabel = Ui.label(c, "Your PC");
-        top.addView(heroLabel);
-        top.addView(Ui.grow(c));
+        heroLabel.setTextColor(Ui.oled() ? Ui.FOCUS : 0xFFBFE6FB);
+        words.addView(heroLabel);
+        heroName = Ui.title(c, "", nameSp);
+        heroName.setMaxLines(2);
+        heroName.setEllipsize(TextUtils.TruncateAt.END);
+        words.addView(heroName, Ui.margins(Ui.fillWidth(), c, 0, 4, 0, 0));
+        top.addView(words, Ui.weight(1));
         moreButton = Ui.iconButton(c, R.drawable.dsx_ic_more, "More for this PC", new Runnable() {
             @Override
             public void run() {
@@ -403,19 +425,17 @@ public final class HomeScreen {
                 }
             }
         });
-        top.addView(moreButton, new LinearLayout.LayoutParams(Ui.dp(c, 40), Ui.dp(c, 40)));
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(Ui.dp(c, 40), Ui.dp(c, 40));
+        mlp.gravity = Gravity.TOP;
+        top.addView(moreButton, mlp);
         col.addView(top, Ui.fillWidth());
-        heroName = Ui.title(c, "", nameSp);
-        heroName.setMaxLines(2);
-        heroName.setEllipsize(TextUtils.TruncateAt.END);
-        col.addView(heroName, Ui.margins(Ui.fillWidth(), c, 0, 2, 0, 0));
-        heroChips = Ui.row(c, 6);
+        heroChips = Ui.row(c, 8);
         col.addView(heroChips, Ui.margins(Ui.wrap(), c, 0, 12, 0, 0));
         View space = new View(c);
         if (fill) {
-            col.addView(space, new LinearLayout.LayoutParams(1, Ui.dp(c, 20), 1));
+            col.addView(space, new LinearLayout.LayoutParams(1, Ui.dp(c, 18), 1));
         } else {
-            col.addView(space, new LinearLayout.LayoutParams(1, Ui.dp(c, 22)));
+            col.addView(space, new LinearLayout.LayoutParams(1, Ui.dp(c, 20)));
         }
         playButton = Ui.button(c, "", "primary", buttonDp, new Runnable() {
             @Override
@@ -430,9 +450,30 @@ public final class HomeScreen {
         heroCaption = Ui.muted(c, "", 12);
         heroCaption.setGravity(Gravity.CENTER);
         col.addView(heroCaption, Ui.margins(Ui.fillWidth(), c, 0, 10, 0, 0));
-        frame.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+        outer.addView(col, big ? Ui.weightFill(1) : Ui.weight(1));
+        frame.addView(outer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 fill ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT));
         return frame;
+    }
+
+    /** the big glossy tile on the PC card, framed like a selected game */
+    private static View bigBadge(Context c, int sizeDp) {
+        FrameLayout ring = new FrameLayout(c);
+        int p = Ui.dp(c, 5);
+        ring.setPadding(p, p, p, p);
+        ring.setBackground(Ui.rounded(c, Ui.oled() ? 0xFF2A2F36 : Ui.INK, sizeDp * 0.3f + 5, 0));
+        ImageView mark = new ImageView(c);
+        mark.setImageResource(R.drawable.dsx_mark);
+        mark.setContentDescription(null);
+        FrameLayout b = Ui.badge(c, Ui.BLUE, 0, sizeDp);
+        int m = Ui.dp(c, sizeDp * 0.2f);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.setMargins(m, m, m, m);
+        b.addView(mark, lp);
+        ring.addView(b, new FrameLayout.LayoutParams(Ui.dp(c, sizeDp), Ui.dp(c, sizeDp)));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ring.setLayoutParams(rlp);
+        return ring;
     }
 
     private void mainAction() {
@@ -448,7 +489,7 @@ public final class HomeScreen {
     // ------------------------------------------------------------------ tiles
 
     private Ui.Tile anywhereTile(Context c, boolean compact) {
-        return new Ui.Tile(c, R.drawable.dsx_ic_globe, "Play anywhere", compact, new Runnable() {
+        return new Ui.Tile(c, Ui.TEAL, R.drawable.dsx_ic_globe, "Play anywhere", compact, new Runnable() {
             @Override
             public void run() {
                 host.anywhere();
@@ -457,7 +498,7 @@ public final class HomeScreen {
     }
 
     private Ui.Tile monitorTile(Context c, boolean compact) {
-        return new Ui.Tile(c, R.drawable.dsx_ic_monitor, "Monitor", compact, new Runnable() {
+        return new Ui.Tile(c, Ui.PINK, R.drawable.dsx_ic_monitor, "Monitor", compact, new Runnable() {
             @Override
             public void run() {
                 host.monitor();
@@ -466,7 +507,7 @@ public final class HomeScreen {
     }
 
     private Ui.Tile companionTile(Context c, boolean compact) {
-        return new Ui.Tile(c, R.drawable.dsx_ic_companion, "Companion", compact, new Runnable() {
+        return new Ui.Tile(c, Ui.ORANGE, R.drawable.dsx_ic_companion, "Companion", compact, new Runnable() {
             @Override
             public void run() {
                 host.companion();
@@ -475,7 +516,7 @@ public final class HomeScreen {
     }
 
     private Ui.Tile controllerTile(Context c, boolean compact) {
-        return new Ui.Tile(c, R.drawable.dsx_ic_controller, "Controller", compact, new Runnable() {
+        return new Ui.Tile(c, Ui.PURPLE, R.drawable.dsx_ic_controller, "Controller", compact, new Runnable() {
             @Override
             public void run() {
                 host.settings();
@@ -546,16 +587,24 @@ public final class HomeScreen {
         othersLabel = Ui.label(c, "Other PCs");
         into.addView(othersLabel, Ui.margins(Ui.fillWidth(), c, 4, topDp, 0, 0));
         others = Ui.column(c, 0);
-        others.setBackground(Ui.rounded(c, Ui.CARD, 16, Ui.EDGE));
+        others.setBackground(Ui.glass(c, 22));
+        int op = Ui.dp(c, 6);
+        others.setPadding(op, op, op, op);
         into.addView(others, Ui.margins(Ui.fillWidth(), c, 0, 8, 0, 0));
     }
 
     private View otherRow(Context c, final ComputerDetails pc, boolean last) {
         final LinearLayout r = Ui.row(c, 12);
-        r.setPadding(Ui.dp(c, 16), Ui.dp(c, 12), Ui.dp(c, 16), Ui.dp(c, 12));
-        r.setBackground(Ui.pressable(c, Color.TRANSPARENT, 16, 0));
+        r.setPadding(Ui.dp(c, 10), Ui.dp(c, 9), Ui.dp(c, 14), Ui.dp(c, 9));
+        r.setBackground(Ui.pressable(c, Color.TRANSPARENT, 18, 0));
         String[] st = describe(pc);
-        r.addView(Ui.dot(c, dotColor(pc), 8));
+        FrameLayout badge = Ui.badge(c, viaAnywhere(pc) ? Ui.TEAL : pc.state == ComputerDetails.State.ONLINE ? Ui.PURPLE : Ui.GRAY,
+                R.drawable.dsx_ic_monitor, 38);
+        View dot = Ui.dot(c, dotColor(pc), 10);
+        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(Ui.dp(c, 10), Ui.dp(c, 10), Gravity.BOTTOM | Gravity.END);
+        dlp.setMargins(0, 0, Ui.dp(c, 2), Ui.dp(c, 2));
+        badge.addView(dot, dlp);
+        r.addView(badge);
         LinearLayout words = Ui.column(c, 1);
         TextView name = Ui.text(c, pc.name, 15, Ui.INK, true);
         name.setSingleLine(true);
@@ -564,7 +613,7 @@ public final class HomeScreen {
         words.addView(Ui.muted(c, st[0], 12));
         r.addView(words, Ui.weight(1));
         if (st[1] != null) {
-            r.addView(Ui.text(c, st[1], 13, Ui.ACCENT, true));
+            r.addView(Ui.text(c, st[1], 13, Ui.FOCUS, true));
         }
         Ui.clickable(r, new Runnable() {
             @Override
@@ -583,7 +632,7 @@ public final class HomeScreen {
             LinearLayout wrap = Ui.column(c, 0);
             wrap.addView(r, Ui.fillWidth());
             View line = new View(c);
-            line.setBackgroundColor(Ui.EDGE);
+            line.setBackgroundColor(0x00000000);
             wrap.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 1))));
             return wrap;
         }

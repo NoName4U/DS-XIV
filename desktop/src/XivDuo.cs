@@ -120,13 +120,96 @@ namespace DsxivDesktop
             catch (Exception) { return false; }
         }
 
-        public static Dictionary<string, object> Json(Result r) => new Dictionary<string, object>
+        /// <summary>
+        /// The plugin's pairing key and port, from its settings file xivduo.json: next to the plugin
+        /// (installedPlugins/XivDuoBridge/&lt;version&gt;, the newest version folder), else in XIVLauncher's folder. Null when
+        /// there's no file or no key, or the plugin doesn't ask for one (requireKey false). Sent only to paired devices, which
+        /// open the companion page with it; never logged.
+        /// </summary>
+        public sealed class Pairing
         {
-            ["plugin"] = r.State,
-            ["repoAdded"] = r.RepoAdded,
-            ["text"] = r.Text,
-            ["guide"] = GuideUrl,
-            ["repoUrl"] = RepoUrl,
-        };
+            public string Key;
+            public int Port;
+        }
+
+        static Pairing pairing;
+        static DateTime pairingUtc;
+
+        public static Pairing ReadPairing()
+        {
+            lock (gate)
+            {
+                if (DateTime.UtcNow - pairingUtc < TimeSpan.FromSeconds(5)) return pairing;
+            }
+            Pairing p = null;
+            try
+            {
+                foreach (var f in PairingFiles())
+                {
+                    if (!File.Exists(f)) continue;
+                    p = ParsePairing(File.ReadAllText(f));
+                    break; // the first file found is the one the plugin uses
+                }
+            }
+            catch (Exception) { p = null; }
+            lock (gate) { pairing = p; pairingUtc = DateTime.UtcNow; }
+            return p;
+        }
+
+        static IEnumerable<string> PairingFiles()
+        {
+            var roots = XivLauncherFolders().Where(Directory.Exists).ToList();
+            foreach (var root in roots)
+            {
+                var dir = Path.Combine(root, "installedPlugins", InternalName);
+                if (!Directory.Exists(dir)) continue;
+                // the version folder changes with every update: the newest one
+                var newest = Directory.EnumerateDirectories(dir)
+                    .OrderByDescending(d => Version.TryParse(Path.GetFileName(d), out var v) ? v : new Version(0, 0))
+                    .ThenByDescending(Directory.GetLastWriteTimeUtc)
+                    .FirstOrDefault();
+                if (newest != null) yield return Path.Combine(newest, "xivduo.json");
+            }
+            foreach (var root in roots) yield return Path.Combine(root, "xivduo.json");
+        }
+
+        internal static Pairing ParsePairing(string json)
+        {
+            using (var doc = System.Text.Json.JsonDocument.Parse(json, new System.Text.Json.JsonDocumentOptions
+                   { AllowTrailingCommas = true, CommentHandling = System.Text.Json.JsonCommentHandling.Skip }))
+            {
+                if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+                string key = null;
+                bool required = true;
+                int port = 0;
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                {
+                    if (prop.Name.Equals("accessKey", StringComparison.OrdinalIgnoreCase) && prop.Value.ValueKind == System.Text.Json.JsonValueKind.String)
+                        key = prop.Value.GetString();
+                    else if (prop.Name.Equals("requireKey", StringComparison.OrdinalIgnoreCase) && prop.Value.ValueKind == System.Text.Json.JsonValueKind.False)
+                        required = false;
+                    else if (prop.Name.Equals("port", StringComparison.OrdinalIgnoreCase) && prop.Value.ValueKind == System.Text.Json.JsonValueKind.Number)
+                        prop.Value.TryGetInt32(out port);
+                }
+                if (!required || string.IsNullOrWhiteSpace(key)) return null;
+                return new Pairing { Key = key.Trim(), Port = port };
+            }
+        }
+
+        public static Dictionary<string, object> Json(Result r)
+        {
+            var p = ReadPairing();
+            return new Dictionary<string, object>
+            {
+                ["plugin"] = r.State,
+                ["repoAdded"] = r.RepoAdded,
+                ["text"] = r.Text,
+                ["guide"] = GuideUrl,
+                ["repoUrl"] = RepoUrl,
+                // only ever sent to paired devices (the API answers these only with a device token)
+                ["key"] = p?.Key,
+                ["keyPort"] = p != null && p.Port > 0 ? (object)p.Port : null,
+            };
+        }
     }
 }

@@ -282,6 +282,7 @@ public final class DesktopLink {
             e.putString("token", token);
         }
         e.putString("pcName", info.optString("pcName", ""));
+        saveDuo(e, info.optJSONObject("companion"));
         JSONObject video = info.optJSONObject("video");
         if (video != null) {
             e.putBoolean("preferH264", video.optBoolean("preferH264", false));
@@ -438,7 +439,36 @@ public final class DesktopLink {
 
     /** What the PC is doing: gameRunning, otpWaiting (XIVLauncher is asking for the one-time password), otpServer. */
     public JSONObject status(String host) throws LinkException {
-        return call(host, "/api/status", null, true, 4000);
+        JSONObject st = call(host, "/api/status", null, true, 4000);
+        JSONObject comp = st.optJSONObject("companion");
+        if (comp != null && comp.has("key")) {
+            SharedPreferences.Editor e = prefs.edit();
+            saveDuo(e, comp);
+            e.apply();
+        }
+        return st;
+    }
+
+    /**
+     * XIV Duo's pairing key (and port), which DS-XIV Desktop reads from the plugin's settings on the PC: the companion page
+     * opens with it, so there's no code to type. Kept private to the app; never logged. Older DS-XIV Desktops don't send it.
+     */
+    private static void saveDuo(SharedPreferences.Editor e, JSONObject comp) {
+        if (comp == null || !comp.has("key")) {
+            return;
+        }
+        e.putString("duoKey", comp.isNull("key") ? "" : comp.optString("key", ""));
+        e.putInt("duoPort", comp.isNull("keyPort") ? 0 : comp.optInt("keyPort", 0));
+    }
+
+    /** XIV Duo's pairing key from DS-XIV Desktop ("" when there's none, or the plugin needs none) */
+    public String duoKey() {
+        return prefs.getString("duoKey", "");
+    }
+
+    /** the port XIV Duo's settings name (0: unknown) */
+    public int duoPort() {
+        return prefs.getInt("duoPort", 0);
     }
 
     /** Closes FFXIV on the PC now (answering its "exit the game?" question). Throws with the reason if it couldn't. */

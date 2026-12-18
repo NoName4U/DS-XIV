@@ -73,13 +73,13 @@ public class StreamSettings extends Activity {
 
     /** DS-XIV: the DS-XIV Settings screen's look: a back button and the page's title over the settings */
     private View dsxivRoot() {
-        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(com.limelight.dsxiv.ui.Ui.BG));
+        getWindow().setBackgroundDrawable(com.limelight.dsxiv.ui.Ui.background(this));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             getWindow().setStatusBarColor(com.limelight.dsxiv.ui.Ui.BG);
         }
         android.widget.LinearLayout root = new android.widget.LinearLayout(this);
         root.setOrientation(android.widget.LinearLayout.VERTICAL);
-        root.setBackgroundColor(com.limelight.dsxiv.ui.Ui.BG);
+        root.setBackground(null);
         android.widget.LinearLayout header = com.limelight.dsxiv.ui.Ui.row(this, 10);
         int side = sideMargin(this);
         header.setPadding(side, com.limelight.dsxiv.ui.Ui.dp(this, 16), side, com.limelight.dsxiv.ui.Ui.dp(this, 4));
@@ -426,7 +426,7 @@ public class StreamSettings extends Activity {
             View view = super.onCreateView(inflater, container, savedInstanceState);
             UiHelper.applyStatusBarPadding(view);
             // DS-XIV: cards on the DS-XIV background, no lines between rows (the cards draw their own)
-            view.setBackgroundColor(com.limelight.dsxiv.ui.Ui.BG);
+            view.setBackground(null);
             android.widget.ListView list = view.findViewById(android.R.id.list);
             if (list != null) {
                 int side = sideMargin(getActivity());
@@ -434,8 +434,8 @@ public class StreamSettings extends Activity {
                 list.setClipToPadding(false);
                 list.setDivider(null);
                 list.setDividerHeight(0);
-                list.setBackgroundColor(com.limelight.dsxiv.ui.Ui.BG);
-                list.setCacheColorHint(com.limelight.dsxiv.ui.Ui.BG);
+                list.setBackground(null);
+                list.setCacheColorHint(android.graphics.Color.TRANSPARENT);
                 list.setSelector(R.drawable.dsx_pref_focus);
                 list.setDrawSelectorOnTop(true);
                 list.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);

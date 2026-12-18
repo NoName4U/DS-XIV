@@ -22,7 +22,7 @@ import com.limelight.R;
 public class HomePresentation extends Presentation {
     private final Activity owner;
     private final HomeScreen.Host host;
-    private Ui.Tile anywhere, monitor, companion, settings;
+    private Ui.GlossTile anywhere, monitor, companion, settings;
 
     public HomePresentation(Activity owner, Display display, HomeScreen.Host host) {
         super(owner, display);
@@ -40,44 +40,55 @@ public class HomePresentation extends Presentation {
         }
         Context c = getContext();
         LinearLayout root = Ui.column(c, 14);
-        root.setBackgroundColor(Ui.BG);
-        int pad = Ui.dp(c, 22);
-        root.setPadding(pad, pad, pad, Ui.dp(c, 18));
+        Ui.paintBackground(root);
+        int pad = Ui.dp(c, 20);
+        root.setPadding(pad, Ui.dp(c, 16), pad, Ui.dp(c, 14));
 
         LinearLayout top = Ui.row(c, 0);
-        top.addView(Ui.title(c, "Quick actions", 20));
+        TextView title = Ui.text(c, "Quick actions", 14, Ui.INK, true);
+        title.setBackground(Ui.glass(c, 14));
+        title.setPadding(Ui.dp(c, 14), Ui.dp(c, 8), Ui.dp(c, 14), Ui.dp(c, 8));
+        top.addView(title);
         top.addView(Ui.grow(c));
         top.addView(Ui.muted(c, "Tap, or use the buttons below", 13));
         root.addView(top, Ui.fillWidth());
 
-        anywhere = new Ui.Tile(c, R.drawable.dsx_ic_globe, "Play anywhere", false, new Runnable() {
+        anywhere = new Ui.GlossTile(c, Ui.TEAL, R.drawable.dsx_ic_globe, "Play anywhere", 92, true, new Runnable() {
             @Override
             public void run() {
                 host.anywhere();
             }
         });
-        monitor = new Ui.Tile(c, R.drawable.dsx_ic_monitor, "Monitor", false, new Runnable() {
+        monitor = new Ui.GlossTile(c, Ui.PINK, R.drawable.dsx_ic_monitor, "Monitor", 92, true, new Runnable() {
             @Override
             public void run() {
                 host.monitor();
             }
         });
-        companion = new Ui.Tile(c, R.drawable.dsx_ic_companion, "Companion", false, new Runnable() {
+        companion = new Ui.GlossTile(c, Ui.ORANGE, R.drawable.dsx_ic_companion, "Companion", 92, true, new Runnable() {
             @Override
             public void run() {
                 host.companion();
             }
         });
-        settings = new Ui.Tile(c, R.drawable.dsx_ic_settings, "Settings", false, new Runnable() {
+        settings = new Ui.GlossTile(c, Ui.GRAY, R.drawable.dsx_ic_settings, "Settings", 92, true, new Runnable() {
             @Override
             public void run() {
                 host.settings();
             }
         });
-        LinearLayout grid = Ui.column(c, 12);
-        grid.addView(pair(c, anywhere.view, monitor.view), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        grid.addView(pair(c, companion.view, settings.view), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        root.addView(grid, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout card = Ui.column(c, 0);
+        card.setBackground(Ui.glass(c, 26));
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(Ui.dp(c, 10), Ui.dp(c, 14), Ui.dp(c, 10), Ui.dp(c, 14));
+        LinearLayout grid = Ui.row(c, 6);
+        grid.setGravity(Gravity.TOP);
+        grid.setBaselineAligned(false);
+        for (Ui.GlossTile t : new Ui.GlossTile[]{anywhere, monitor, companion, settings}) {
+            grid.addView(t.view, Ui.weight(1));
+        }
+        card.addView(grid, Ui.fillWidth());
+        root.addView(card, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
 
         LinearLayout hints = Ui.row(c, 18);
         hints.setGravity(Gravity.CENTER);
@@ -85,28 +96,25 @@ public class HomePresentation extends Presentation {
         hints.addView(hint(c, "X", "Monitor"));
         hints.addView(hint(c, "Y", "Settings"));
         hints.addView(hint(c, "B", "Back"));
-        root.addView(hints, Ui.fillWidth());
+        LinearLayout dock = Ui.row(c, 0);
+        dock.setGravity(Gravity.CENTER);
+        hints.setBackground(Ui.glass(c, 18));
+        hints.setPadding(Ui.dp(c, 16), Ui.dp(c, 9), Ui.dp(c, 16), Ui.dp(c, 9));
+        dock.addView(hints, Ui.wrap());
+        root.addView(dock, Ui.fillWidth());
 
         setContentView(root);
         refresh();
         hideSystemBars();
     }
 
-    private static View pair(Context c, View a, View b) {
-        LinearLayout r = Ui.row(c, 12);
-        r.setBaselineAligned(false);
-        r.addView(a, Ui.weightFill(1));
-        r.addView(b, Ui.weightFill(1));
-        return r;
-    }
-
     private static View hint(Context c, String button, String what) {
-        LinearLayout h = Ui.row(c, 6);
-        TextView b = Ui.text(c, button, 11, Ui.INK, true);
+        LinearLayout h = Ui.row(c, 7);
+        TextView b = Ui.text(c, button, 11, Ui.oled() ? Ui.INK : Ui.PRIMARY_INK, true);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(Ui.rounded(c, Ui.EDGE, 11, 0));
+        b.setBackground(Ui.oled() ? Ui.rounded(c, 0xFF000000, 11, Ui.EDGE) : Ui.rounded(c, Ui.PRIMARY, 11, 0));
         h.addView(b, new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22)));
-        h.addView(Ui.muted(c, what, 13));
+        h.addView(Ui.text(c, what, 13, Ui.MUTED, true));
         return h;
     }
 

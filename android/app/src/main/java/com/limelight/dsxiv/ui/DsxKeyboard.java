@@ -57,6 +57,8 @@ public class DsxKeyboard extends LinearLayout {
     private boolean allowFull;
     /** the size build() is laying the keys out for */
     private boolean builtFull;
+    /** the title line, with its keyboard badge */
+    private View titleRow;
 
     /** the keyboard switched between filling its screen and sitting along the bottom */
     public interface SizeListener {
@@ -68,14 +70,23 @@ public class DsxKeyboard extends LinearLayout {
     public DsxKeyboard(Context c) {
         super(c);
         setOrientation(VERTICAL);
-        setBackgroundColor(Ui.SIDE);
-        int p = Ui.dp(c, 4);
-        setPadding(p, p, p, Ui.dp(c, 6));
+        if (Ui.oled()) {
+            setBackgroundColor(0xFF000000);
+        } else {
+            setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0xF2141B2E, 0xFA120F22}));
+        }
+        int p = Ui.dp(c, 6);
+        setPadding(p, p, p, Ui.dp(c, 8));
         setClickable(true); // taps between keys don't reach the page under it
-        title = Ui.text(c, "", 13, Ui.MUTED, true);
-        title.setGravity(Gravity.CENTER);
-        title.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 4));
-        addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        LinearLayout head = Ui.row(c, 8);
+        head.setGravity(Gravity.CENTER);
+        head.setPadding(0, Ui.dp(c, 2), 0, Ui.dp(c, 6));
+        head.addView(Ui.badge(c, Ui.TEAL, com.limelight.R.drawable.dsx_ic_keyboard, 22));
+        title = Ui.text(c, "", 13, Ui.CHIP_TEXT, true);
+        head.addView(title, Ui.wrap());
+        titleRow = head;
+        addView(head, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         keys = new LinearLayout(c);
         keys.setOrientation(VERTICAL);
         addView(keys, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
@@ -101,7 +112,7 @@ public class DsxKeyboard extends LinearLayout {
         shift = false;
         symbols = false;
         title.setText(titleText == null ? "" : titleText);
-        title.setVisibility(titleText == null ? GONE : VISIBLE);
+        titleRow.setVisibility(titleText == null ? GONE : VISIBLE);
         build();
         setVisibility(VISIBLE);
         if (sizeListener != null) {
@@ -175,7 +186,7 @@ public class DsxKeyboard extends LinearLayout {
             LinearLayout r = row(c);
             r.addView(backKey(c), weight(1));
             r.addView(charKey(c, "0", 22 * big), weight(1));
-            r.addView(key(c, "Send", true, 16 * big, new Runnable() {
+            r.addView(key(c, "Send", Ui.TEAL, 16 * big, new Runnable() {
                 @Override
                 public void run() {
                     if (target != null) {
@@ -195,7 +206,7 @@ public class DsxKeyboard extends LinearLayout {
         for (int i = 0; i < rows.length; i++) {
             LinearLayout r = row(c);
             if (i == 3) {
-                r.addView(key(c, symbols ? "" : shift ? "⇪" : "⇧", shift, 18, symbols ? null : new Runnable() {
+                r.addView(key(c, symbols ? "" : shift ? "⇪" : "⇧", shift ? Ui.BLUE : PLAIN, 18, symbols ? null : new Runnable() {
                     @Override
                     public void run() {
                         shift = !shift;
@@ -216,7 +227,7 @@ public class DsxKeyboard extends LinearLayout {
             keys.addView(r, rowParams(full));
         }
         LinearLayout r = row(c);
-        r.addView(key(c, symbols ? "ABC" : "?123", false, 14, new Runnable() {
+        r.addView(key(c, symbols ? "ABC" : "?123", Ui.PURPLE, 14, new Runnable() {
             @Override
             public void run() {
                 symbols = !symbols;
@@ -227,13 +238,13 @@ public class DsxKeyboard extends LinearLayout {
         if (allowFull) {
             r.addView(sizeKey(c, full), weight(1.5f));
         }
-        r.addView(key(c, "space", false, 14, new Runnable() {
+        r.addView(key(c, "space", PLAIN, 14, new Runnable() {
             @Override
             public void run() {
                 type(" ");
             }
         }), weight(allowFull ? 3f : 4.5f));
-        r.addView(key(c, "Enter", true, 14, new Runnable() {
+        r.addView(key(c, "Enter", Ui.TEAL, 14, new Runnable() {
             @Override
             public void run() {
                 if (target != null) {
@@ -241,7 +252,7 @@ public class DsxKeyboard extends LinearLayout {
                 }
             }
         }), weight(2f));
-        r.addView(key(c, "Hide", false, 14, new Runnable() {
+        r.addView(key(c, "Hide", Ui.GRAY, 14, new Runnable() {
             @Override
             public void run() {
                 Keys t = target;
@@ -256,7 +267,7 @@ public class DsxKeyboard extends LinearLayout {
 
     /** switches between filling the screen and half of it */
     private TextView sizeKey(Context c, boolean full) {
-        return key(c, full ? "Half" : "Full", false, 14, new Runnable() {
+        return key(c, full ? "Half" : "Full", Ui.ORANGE, 14, new Runnable() {
             @Override
             public void run() {
                 toggleSize();
@@ -280,7 +291,7 @@ public class DsxKeyboard extends LinearLayout {
     }
 
     private TextView charKey(Context c, final String s, float sp) {
-        return key(c, s, false, sp, new Runnable() {
+        return key(c, s, PLAIN, sp, new Runnable() {
             @Override
             public void run() {
                 type(s);
@@ -290,7 +301,7 @@ public class DsxKeyboard extends LinearLayout {
 
     /** Backspace, repeating while held */
     private TextView backKey(Context c) {
-        final TextView k = key(c, "⌫", false, 18, null);
+        final TextView k = key(c, "⌫", Ui.RED, 18, null);
         final Runnable repeat = new Runnable() {
             @Override
             public void run() {
@@ -325,13 +336,19 @@ public class DsxKeyboard extends LinearLayout {
         return k;
     }
 
-    private TextView key(Context c, String label, boolean accent, float sp, final Runnable action) {
-        TextView k = Ui.text(c, label, sp, accent ? Ui.ACCENT_INK : Ui.INK, false);
+    /** a key with no color: glass (on OLED black with a thin outline) */
+    private static final int PLAIN = -1;
+
+    private TextView key(Context c, String label, int palette, float sp, final Runnable action) {
+        boolean colored = palette != PLAIN;
+        TextView k = Ui.text(c, label, sp, colored ? 0xFFFFFFFF : Ui.INK, colored);
         k.setGravity(Gravity.CENTER);
         k.setSingleLine(true);
-        k.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        if (!colored) {
+            k.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        }
         k.setMinHeight(Ui.dp(c, mode == NUMBER ? 50 : 42));
-        k.setBackground(Ui.pressable(c, accent ? Ui.ACCENT : Ui.CARD, 8, accent ? 0 : Ui.EDGE));
+        k.setBackground(keyBackground(c, palette));
         // never takes focus: the controller keeps playing the game, and the page keeps its text field
         k.setFocusable(false);
         if (action != null) {
@@ -344,6 +361,24 @@ public class DsxKeyboard extends LinearLayout {
             });
         }
         return k;
+    }
+
+    private static android.graphics.drawable.Drawable keyBackground(Context c, int palette) {
+        float radius = Ui.dp(c, 11);
+        android.graphics.drawable.GradientDrawable g;
+        if (palette == PLAIN) {
+            g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(Ui.oled() ? 0xFF000000 : 0x1FFFFFFF);
+            g.setStroke(Math.max(1, Ui.dp(c, 1)), Ui.oled() ? 0xFF1F2329 : 0x29FFFFFF);
+        } else {
+            g = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    Ui.paletteColors(palette));
+        }
+        g.setCornerRadius(radius);
+        android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+        mask.setColor(0xFFFFFFFF);
+        mask.setCornerRadius(radius);
+        return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x44FFFFFF), g, mask);
     }
 
     private LinearLayout row(Context c) {

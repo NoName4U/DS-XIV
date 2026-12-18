@@ -55,7 +55,7 @@ public class SettingsActivity extends Activity {
     private void build() {
         Context c = this;
         ScrollView scroll = new ScrollView(c);
-        scroll.setBackgroundColor(Ui.BG);
+        Ui.paintBackground(scroll);
         scroll.setFitsSystemWindows(true);
         list = Ui.column(c, 0);
         boolean wide = Screens.isTablet(c) || Screens.isLandscape(c);
@@ -160,6 +160,19 @@ public class SettingsActivity extends Activity {
                         AppUpdater.check(SettingsActivity.this, true);
                     }
                 });
+        toggle(c, app, "OLED black", "True black screens and cards: saves power on OLED screens",
+                Ui.THEME_OLED.equals(Ui.theme(c)), new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton b, boolean on) {
+                        Ui.setTheme(SettingsActivity.this, on ? Ui.THEME_OLED : Ui.THEME_DARK);
+                        list.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                build();
+                            }
+                        });
+                    }
+                });
         item(c, app, "Language and display", "Language, picture-in-picture, warnings", Ui.MUTED, "Change", page(StreamSettings.PAGE_APP));
         item(c, app, "Setup guide", "How to set up the PC and this device", Ui.MUTED, "Open", new Runnable() {
             @Override
@@ -177,7 +190,8 @@ public class SettingsActivity extends Activity {
         if (wide) {
             // keep lines readable on a wide screen
             FrameLayout center = new FrameLayout(c);
-            center.setBackgroundColor(Ui.BG);
+            Ui.paintBackground(center);
+            scroll.setBackground(null);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.min(Ui.dp(c, 720), getResources().getDisplayMetrics().widthPixels),
                     ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
             center.addView(scroll, lp);
@@ -204,7 +218,7 @@ public class SettingsActivity extends Activity {
     private LinearLayout section(Context c, String name) {
         list.addView(Ui.label(c, name), Ui.margins(Ui.fillWidth(), c, 4, 22, 0, 8));
         LinearLayout card = Ui.column(c, 0);
-        card.setBackground(Ui.rounded(c, Ui.CARD, 16, Ui.EDGE));
+        card.setBackground(Ui.glass(c, 20));
         list.addView(card, Ui.fillWidth());
         return card;
     }
@@ -219,7 +233,7 @@ public class SettingsActivity extends Activity {
 
     private static void divider(Context c, LinearLayout card) {
         View line = new View(c);
-        line.setBackgroundColor(Ui.EDGE);
+        line.setBackgroundColor(Ui.GLASS_EDGE);
         card.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 1))));
     }
 

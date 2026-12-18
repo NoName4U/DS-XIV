@@ -68,6 +68,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     // DS-XIV: the home screen (built in code for phone, tablet or dual-screen) and its quick actions on a second screen
     private com.limelight.dsxiv.ui.HomeScreen home;
     private com.limelight.dsxiv.ui.HomePresentation homePresentation;
+    /** the look (dark or OLED) the home screen was built with: rebuilt when Settings changes it */
+    private String builtTheme;
     private android.hardware.display.DisplayManager.DisplayListener displayListener;
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
@@ -132,6 +134,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         // Set default preferences if we've never been run
         PreferenceManager.setDefaultValues(this, R.xml.preferences, false);
 
+        builtTheme = com.limelight.dsxiv.ui.Ui.theme(this);
         home = new com.limelight.dsxiv.ui.HomeScreen(this, homeHost);
         setContentView(home.view());
 
@@ -464,6 +467,18 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         // Display a decoder crash notification if we've returned after a crash
         UiHelper.showDecoderCrashDialog(this);
+
+        if (builtTheme != null && !builtTheme.equals(com.limelight.dsxiv.ui.Ui.theme(this))) {
+            if (homePresentation != null) {
+                try {
+                    homePresentation.dismiss();
+                } catch (RuntimeException ignored) {
+                }
+                homePresentation = null;
+            }
+            recreate();
+            return;
+        }
 
         inForeground = true;
         startComputerUpdates();

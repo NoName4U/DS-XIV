@@ -56,6 +56,11 @@ public class CompanionTopActivity extends Activity {
         }
     }
 
+    /** the companion view on this screen (null once closed) */
+    public CompanionView companionView() {
+        return view;
+    }
+
     @SuppressWarnings("deprecation")
     private void hideSystemBars() {
         getWindow().getDecorView().setSystemUiVisibility(
@@ -95,6 +100,10 @@ public class CompanionTopActivity extends Activity {
     @Override
     public void onBackPressed() {
         // Back must not close the companion while the game plays: close the keyboard if it's open, else nothing
+        if (view != null && view.isStreamMenuOpen()) {
+            view.closeStreamMenu();
+            return;
+        }
         com.limelight.dsxiv.ui.DsxKeyboard k = keyboard();
         if (k != null && k.isOpen()) {
             k.hide();
